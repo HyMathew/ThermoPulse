@@ -1,0 +1,11 @@
+name: Feature request
+description: Suggest an improvement or hardware support addition
+labels: [ "enhancement" ]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What would you like to see?
+      description: Keep it short and concrete.
+    validations:
+      required: true

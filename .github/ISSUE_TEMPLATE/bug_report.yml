@@ -1,0 +1,35 @@
+name: Bug report
+description: Report a sensor, UI, or taskbar issue on Windows 10/11
+labels: [ "bug" ]
+body:
+  - type: input
+    id: os
+    attributes:
+      label: Windows build
+      placeholder: "e.g. Windows 11 24H2 (26100)"
+    validations:
+      required: true
+  - type: input
+    id: cpu
+    attributes:
+      label: CPU model
+      placeholder: "e.g. Intel Core i7-12700H"
+    validations:
+      required: true
+  - type: dropdown
+    id: elevated
+    attributes:
+      label: Running as Administrator / PawnIO installed?
+      options:
+        - "Yes, elevated + PawnIO installed"
+        - "No, standard user"
+        - "Not sure"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Steps to reproduce and what you saw instead.
+    validations:
+      required: true

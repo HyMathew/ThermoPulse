@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="ThermoPulse.App/ThermoPulse.App.csproj" />
+  <Project Path="ThermoPulse.Core/ThermoPulse.Core.csproj" />
+  <Project Path="ThermoPulse.Tests/ThermoPulse.Tests.csproj" />
+</Solution>

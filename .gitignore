@@ -1,0 +1,16 @@
+# .NET / Visual Studio
+bin/
+obj/
+publish/
+out/
+TestResults/
+*.user
+*.suo
+*.cache
+.vs/
+.vscode/
+
+# Logs & local artifacts
+*.log
+*.tmp
+*.bak

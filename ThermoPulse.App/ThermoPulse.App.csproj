@@ -1,0 +1,26 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>ThermoPulse</AssemblyName>
+    <Version>1.0.0</Version>
+    <Authors>HyMathew</Authors>
+    <Product>ThermoPulse</Product>
+    <Description>Lightweight Windows 11 CPU thermal monitor using PawnIO and LibreHardwareMonitorLib.</Description>
+    <RepositoryUrl>https://github.com/HyMathew/ThermoPulse</RepositoryUrl>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\ThermoPulse.ico</ApplicationIcon>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ThermoPulse.Core\ThermoPulse.Core.csproj" />
+  </ItemGroup>
+
+</Project>
