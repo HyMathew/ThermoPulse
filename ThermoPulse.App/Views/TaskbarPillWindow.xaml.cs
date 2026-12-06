@@ -7,6 +7,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using ThermoPulse.App.Interop;
+using ThermoPulse.App.Services;
 using ThermoPulse.Core.Models;
 using ThermoPulse.Core.Services;
 using Forms = System.Windows.Forms;
@@ -26,11 +27,14 @@ public partial class TaskbarPillWindow : Window
     private NativeMethods.WinEventDelegate? _winEventDelegate;
     private uint _taskbarCreatedMsg;
     private Forms.ContextMenuStrip? _contextMenu;
+    private Forms.ToolStripMenuItem? _openItem;
     private Forms.ToolStripMenuItem? _nearTrayItem;
     private Forms.ToolStripMenuItem? _leftItem;
+    private Forms.ToolStripMenuItem? _hideItem;
 
     private bool _userEnabled;
     private string _currentPlacement = "NearTray";
+    private string _currentLang = "fr";
     private bool _isPulsing;
 
     public event EventHandler? PillClicked;
@@ -65,10 +69,11 @@ public partial class TaskbarPillWindow : Window
         Closed += OnWindowClosed;
     }
 
-    public void SetEnabled(bool enabled, string placement, ThermalSnapshot? latestSnapshot, IReadOnlyList<ThermalSample> history)
+    public void SetEnabled(bool enabled, string placement, ThermalSnapshot? latestSnapshot, IReadOnlyList<ThermalSample> history, string lang = "fr", string themeMode = "Dark")
     {
         _userEnabled = enabled;
         _currentPlacement = placement;
+        _currentLang = lang;
 
         if (!enabled)
         {
@@ -78,7 +83,7 @@ public partial class TaskbarPillWindow : Window
 
         if (latestSnapshot is not null)
         {
-            ApplyTelemetryVisuals(latestSnapshot, history);
+            ApplyTelemetryVisuals(latestSnapshot, history, themeMode);
         }
 
         if (NativeMethods.IsFullscreenAppActive())
@@ -93,9 +98,10 @@ public partial class TaskbarPillWindow : Window
         ShowAtExactTaskbarPosition();
     }
 
-    public void UpdateTelemetry(ThermalSnapshot snapshot, IReadOnlyList<ThermalSample> history, string placement)
+    public void UpdateTelemetry(ThermalSnapshot snapshot, IReadOnlyList<ThermalSample> history, string placement, string lang = "fr", string themeMode = "Dark")
     {
         _currentPlacement = placement;
+        _currentLang = lang;
         if (!_userEnabled)
         {
             if (IsVisible)
@@ -114,7 +120,7 @@ public partial class TaskbarPillWindow : Window
             return;
         }
 
-        ApplyTelemetryVisuals(snapshot, history);
+        ApplyTelemetryVisuals(snapshot, history, themeMode);
 
         if (!IsVisible)
         {
@@ -164,8 +170,12 @@ public partial class TaskbarPillWindow : Window
         BeginAnimation(OpacityProperty, fadeOut);
     }
 
-    private void ApplyTelemetryVisuals(ThermalSnapshot snapshot, IReadOnlyList<ThermalSample> history)
+    private void ApplyTelemetryVisuals(ThermalSnapshot snapshot, IReadOnlyList<ThermalSample> history, string themeMode = "Dark")
     {
+        ThemePalette palette = ThemeService.GetPalette(themeMode);
+        PillBorder.Background = ThemeService.Brush(palette.ShellBg);
+        PowerText.Foreground = ThemeService.Brush(palette.TextMuted);
+
         ThermalVisualTheme theme = ThermalClassifier.GetVisualTheme(snapshot.Zone, snapshot.IsThrottling);
         var accent = WpfColor.FromRgb(theme.R, theme.G, theme.B);
 
@@ -180,8 +190,8 @@ public partial class TaskbarPillWindow : Window
         }
         else
         {
-            BorderTopStop.Color = WpfColor.FromArgb(60, 255, 255, 255);
-            BorderBottomStop.Color = WpfColor.FromArgb(20, 255, 255, 255);
+            BorderTopStop.Color = palette.TopBorder;
+            BorderBottomStop.Color = palette.BottomBorder;
         }
 
         TempText.Text = snapshot.PackageTempC.HasValue
@@ -190,7 +200,7 @@ public partial class TaskbarPillWindow : Window
 
         TempText.Foreground = snapshot.Zone is ThermalZone.Hot or ThermalZone.Critical
             ? new SolidColorBrush(accent)
-            : new SolidColorBrush(WpfColor.FromRgb(248, 250, 252));
+            : ThemeService.Brush(palette.TextPrimary);
 
         if (snapshot.PackagePowerWatts.HasValue && snapshot.SensorAvailable)
         {
@@ -377,24 +387,29 @@ public partial class TaskbarPillWindow : Window
         {
             _contextMenu = new Forms.ContextMenuStrip();
 
-            var openItem = new Forms.ToolStripMenuItem("Ouvrir le tableau de bord");
-            openItem.Click += (_, _) => PillClicked?.Invoke(this, EventArgs.Empty);
-            _contextMenu.Items.Add(openItem);
+            _openItem = new Forms.ToolStripMenuItem();
+            _openItem.Click += (_, _) => PillClicked?.Invoke(this, EventArgs.Empty);
+            _contextMenu.Items.Add(_openItem);
 
-            _nearTrayItem = new Forms.ToolStripMenuItem("Position : Près de l'horloge");
+            _nearTrayItem = new Forms.ToolStripMenuItem();
             _nearTrayItem.Click += (_, _) => PlacementChangeRequested?.Invoke(this, "NearTray");
             _contextMenu.Items.Add(_nearTrayItem);
 
-            _leftItem = new Forms.ToolStripMenuItem("Position : Gauche de la barre");
+            _leftItem = new Forms.ToolStripMenuItem();
             _leftItem.Click += (_, _) => PlacementChangeRequested?.Invoke(this, "LeftTaskbar");
             _contextMenu.Items.Add(_leftItem);
 
             _contextMenu.Items.Add(new Forms.ToolStripSeparator());
 
-            var hideItem = new Forms.ToolStripMenuItem("Masquer la pilule");
-            hideItem.Click += (_, _) => HidePillRequested?.Invoke(this, EventArgs.Empty);
-            _contextMenu.Items.Add(hideItem);
+            _hideItem = new Forms.ToolStripMenuItem();
+            _hideItem.Click += (_, _) => HidePillRequested?.Invoke(this, EventArgs.Empty);
+            _contextMenu.Items.Add(_hideItem);
         }
+
+        if (_openItem is not null) _openItem.Text = LocalizationService.Get("Tray.OpenDashboard", _currentLang);
+        if (_nearTrayItem is not null) _nearTrayItem.Text = LocalizationService.Get("Pill.PosNearTray", _currentLang);
+        if (_leftItem is not null) _leftItem.Text = LocalizationService.Get("Pill.PosLeft", _currentLang);
+        if (_hideItem is not null) _hideItem.Text = LocalizationService.Get("Pill.Hide", _currentLang);
 
         bool isLeft = string.Equals(_currentPlacement, "LeftTaskbar", StringComparison.OrdinalIgnoreCase);
         if (_nearTrayItem is not null) _nearTrayItem.Checked = !isLeft;

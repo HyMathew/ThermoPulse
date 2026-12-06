@@ -14,4 +14,13 @@ public sealed class ThermoPulseConfig
     public int AlertCooldownSeconds { get; set; } = 60;
     public bool LogSpikesToCsv { get; set; } = true;
     public string PillPlacement { get; set; } = "NearTray";
+
+    public string Language { get; set; } = "Auto";
+    public string ThemeMode { get; set; } = "Dark";
+    public string TrayIconStyle { get; set; } = "Badge";
+    public bool ShowHudOverlay { get; set; } = false;
+    public bool HudLocked { get; set; } = true;
+    public double HudLeft { get; set; } = 24.0;
+    public double HudTop { get; set; } = 24.0;
+    public bool HotkeysEnabled { get; set; } = true;
 }

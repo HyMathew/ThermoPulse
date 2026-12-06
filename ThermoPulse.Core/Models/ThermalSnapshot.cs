@@ -60,4 +60,9 @@ public sealed record ThermalSnapshot(
     IReadOnlyList<ProcessCpuUsage> TopProcesses,
     bool SensorAvailable,
     bool IsElevated,
-    string? StatusMessage);
+    string? StatusMessage,
+    string? GpuName = null,
+    float? GpuTempC = null,
+    float? GpuLoadPercent = null,
+    string? StorageName = null,
+    float? StorageTempC = null);

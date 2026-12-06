@@ -7,6 +7,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ThermoPulse.App.Interop;
+using ThermoPulse.App.Services;
 using ThermoPulse.Core.Models;
 using ThermoPulse.Core.Services;
 using Forms = System.Windows.Forms;
@@ -25,7 +26,8 @@ public partial class FlyoutWindow : Window
         string TempDisplay,
         double TempValue,
         WpfBrush AccentBrush,
-        WpfBrush BorderBrush);
+        WpfBrush BorderBrush,
+        WpfBrush CardBrush);
 
     private enum FlyoutTab
     {
@@ -36,17 +38,25 @@ public partial class FlyoutWindow : Window
 
     private FlyoutTab _activeTab = FlyoutTab.Overview;
     private bool _isPinned;
+    private string _currentLang = "fr";
     private IReadOnlyList<ThermalSample> _latestHistory = Array.Empty<ThermalSample>();
     private float? _latestClockMhz;
+    private string? _updateCheckUrl;
 
     public event EventHandler? TogglePillRequested;
     public event EventHandler<string>? PillPlacementRequested;
+    public event EventHandler? ToggleHudRequested;
+    public event EventHandler? ToggleHudLockRequested;
     public event EventHandler? ToggleAutoStartRequested;
+    public event EventHandler<string>? ThemeChangeRequested;
+    public event EventHandler? CycleLanguageRequested;
+    public event EventHandler<string>? TrayStyleChangeRequested;
     public event EventHandler<int>? AdjustThresholdRequested;
     public event EventHandler<int>? PollIntervalRequested;
     public event EventHandler? TogglePowerPlanRequested;
     public event EventHandler? ResetStatsRequested;
     public event EventHandler? OpenLogsRequested;
+    public event EventHandler? ProcessActionCompleted;
     public event EventHandler? QuitRequested;
 
     public FlyoutWindow()
@@ -55,7 +65,7 @@ public partial class FlyoutWindow : Window
         SourceInitialized += (_, _) =>
         {
             IntPtr hwnd = new WindowInteropHelper(this).Handle;
-            NativeMethods.ApplyWindows11Acrylic(hwnd);
+            NativeMethods.ApplyWindows11Acrylic(hwnd, isDark: true);
         };
         SelectTab(FlyoutTab.Overview);
     }
@@ -69,6 +79,11 @@ public partial class FlyoutWindow : Window
     {
         _latestHistory = history;
         _latestClockMhz = snapshot.CoreClockMhz;
+        _currentLang = LocalizationService.ResolveLanguage(config.Language);
+
+        ThemePalette palette = ThemeService.GetPalette(config.ThemeMode);
+        ApplyThemePalette(palette);
+        ApplyLocalization(config);
 
         CpuNameText.Text = snapshot.CpuName;
 
@@ -76,14 +91,14 @@ public partial class FlyoutWindow : Window
         var accentColor = WpfColor.FromRgb(theme.R, theme.G, theme.B);
         var accentBg = WpfColor.FromArgb(42, theme.R, theme.G, theme.B);
 
-        ZoneLabel.Text = theme.Label;
+        ZoneLabel.Text = LocalizationService.FormatZone(snapshot.Zone, snapshot.IsThrottling, _currentLang);
         ZoneLabel.Foreground = new SolidColorBrush(accentColor);
         ZoneBadge.Background = new SolidColorBrush(accentBg);
 
         if (!snapshot.SensorAvailable && !string.IsNullOrWhiteSpace(snapshot.StatusMessage))
         {
             DiagnosticBanner.Visibility = Visibility.Visible;
-            DiagnosticText.Text = snapshot.StatusMessage;
+            DiagnosticText.Text = LocalizationService.FormatStatusMessage(snapshot.StatusMessage, _currentLang);
         }
         else
         {
@@ -96,7 +111,7 @@ public partial class FlyoutWindow : Window
             : "--";
         HeroTempText.Foreground = snapshot.Zone is ThermalZone.Hot or ThermalZone.Critical
             ? new SolidColorBrush(accentColor)
-            : new SolidColorBrush(WpfColor.FromRgb(248, 250, 252));
+            : ThemeService.Brush(palette.TextPrimary);
 
         TjMaxText.Text = snapshot.DistanceToTjMaxC.HasValue
             ? $"ΔTjMax {snapshot.DistanceToTjMaxC.Value:0}°"
@@ -121,14 +136,18 @@ public partial class FlyoutWindow : Window
                 : "-- GHz";
         }
 
+        UpdateSecondaryHardwareChips(snapshot);
+        UpdateAdvisorBanner(snapshot, config, accentColor);
+
         TopProcessesList.ItemsSource = snapshot.TopProcesses.Take(4).ToList();
 
         UpdatePowerPlanBar(powerPlans);
-        UpdateCoreMatrix(snapshot, config);
-        UpdateSettingsTab(config, autoStartEnabled);
+        UpdateCoreMatrix(snapshot, config, palette);
+        UpdateSettingsTab(config, autoStartEnabled, palette);
 
         int coreCount = snapshot.Cores.Count;
-        TabCoresBtn.Content = coreCount > 0 ? $"Cœurs ({coreCount})" : "Cœurs";
+        string coresLabel = LocalizationService.Get("Tab.Cores", _currentLang);
+        TabCoresBtn.Content = coreCount > 0 ? $"{coresLabel} ({coreCount})" : coresLabel;
 
         RenderSparkline(history, config, accentColor);
     }
@@ -148,15 +167,181 @@ public partial class FlyoutWindow : Window
         Activate();
     }
 
+    public void ExportShowcasePngs(
+        string outputDir,
+        ThermalSnapshot snapshot,
+        IReadOnlyList<ThermalSample> history,
+        ThermoPulseConfig config,
+        IReadOnlyList<PowerPlanInfo> powerPlans,
+        bool autoStartEnabled)
+    {
+        Directory.CreateDirectory(outputDir);
+        ThermalVisualTheme theme = ThermalClassifier.GetVisualTheme(snapshot.Zone, snapshot.IsThrottling);
+        var accentColor = WpfColor.FromRgb(theme.R, theme.G, theme.B);
+
+        SelectTab(FlyoutTab.Overview);
+        UpdateView(snapshot, history, config, powerPlans, autoStartEnabled);
+        HeroArcGauge.SetImmediateValue(snapshot.PackageTempC, accentColor);
+        RenderElementToPng(RootCard, Path.Combine(outputDir, "flyout-overview.png"));
+
+        SelectTab(FlyoutTab.Cores);
+        UpdateView(snapshot, history, config, powerPlans, autoStartEnabled);
+        RenderElementToPng(RootCard, Path.Combine(outputDir, "flyout-cores.png"));
+
+        SelectTab(FlyoutTab.Settings);
+        UpdateView(snapshot, history, config, powerPlans, autoStartEnabled);
+        RenderElementToPng(RootCard, Path.Combine(outputDir, "flyout-settings.png"));
+    }
+
+    private void ApplyThemePalette(ThemePalette palette)
+    {
+        IntPtr hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero)
+        {
+            NativeMethods.ApplyWindows11Acrylic(hwnd, palette.IsDark);
+        }
+
+        RootCard.Background = ThemeService.Brush(palette.ShellBg);
+        RootBorderTop.Color = palette.TopBorder;
+        RootBorderBottom.Color = palette.BottomBorder;
+
+        BrandTitleText.Foreground = ThemeService.Brush(palette.TextPrimary);
+        CpuNameText.Foreground = ThemeService.Brush(palette.TextMuted);
+        AvgTempText.Foreground = ThemeService.Brush(palette.TextPrimary);
+        PowerValueText.Foreground = ThemeService.Brush(palette.TextPrimary);
+        LoadValueText.Foreground = ThemeService.Brush(palette.TextPrimary);
+        ActivePowerPlanText.Foreground = ThemeService.Brush(palette.TextPrimary);
+        KpiDivider.Background = ThemeService.Brush(palette.Divider);
+
+        var cardBrush = ThemeService.Brush(palette.CardBg);
+        var borderBrush = ThemeService.Brush(palette.SubtleBorder);
+        foreach (Border b in new[] { TabBarBorder, ChartCard, PowerCard, GpuChip, SsdChip, SettingsCard1, SettingsCard2, SettingsCard3 })
+        {
+            b.Background = cardBrush;
+            b.BorderBrush = borderBrush;
+        }
+
+        var secBrush = ThemeService.Brush(palette.TextSecondary);
+        foreach (TextBlock tb in new[] { SetPlacementLabel, SetHudLockLabel, SetAppearanceLabel, SetTrayStyleLabel, SetPollRateLabel, SetAutoStartTitle })
+        {
+            tb.Foreground = secBrush;
+        }
+
+        var primBrush = ThemeService.Brush(palette.TextPrimary);
+        foreach (TextBlock tb in new[] { SetPillTitle, SetHudTitle, SetAlertTitle, AlertThresholdText })
+        {
+            tb.Foreground = primBrush;
+        }
+
+        StyleTabButton(TabOverviewBtn, _activeTab == FlyoutTab.Overview, palette);
+        StyleTabButton(TabCoresBtn, _activeTab == FlyoutTab.Cores, palette);
+        StyleTabButton(TabSettingsBtn, _activeTab == FlyoutTab.Settings, palette);
+    }
+
+    private void ApplyLocalization(ThermoPulseConfig config)
+    {
+        TabOverviewBtn.Content = LocalizationService.Get("Tab.Overview", _currentLang);
+        TabSettingsBtn.Content = LocalizationService.Get("Tab.Settings", _currentLang);
+        PinButton.Content = LocalizationService.Get(_isPinned ? "Btn.Pinned" : "Btn.Pin", _currentLang);
+
+        KpiMinLabel.Text = LocalizationService.Get("Kpi.Min", _currentLang);
+        KpiAvgLabel.Text = LocalizationService.Get("Kpi.Avg", _currentLang);
+        KpiMaxLabel.Text = LocalizationService.Get("Kpi.Max", _currentLang);
+        KpiPowerLabel.Text = LocalizationService.Get("Kpi.Power", _currentLang);
+        KpiLoadLabel.Text = LocalizationService.Get("Kpi.Load", _currentLang);
+        KpiSpikesLabel.Text = LocalizationService.Get("Kpi.Spikes", _currentLang);
+
+        ChartTitleText.Text = LocalizationService.Get("Chart.Title", _currentLang);
+        ProcsTitleText.Text = LocalizationService.Get("Procs.Title", _currentLang);
+        PowerTitleText.Text = LocalizationService.Get("Power.Title", _currentLang);
+
+        SetPillTitle.Text = LocalizationService.Get("Settings.PillTitle", _currentLang);
+        SetPillDesc.Text = LocalizationService.Get("Settings.PillDesc", _currentLang);
+        SetPlacementLabel.Text = LocalizationService.Get("Settings.Placement", _currentLang);
+        PlaceNearTrayBtn.Content = LocalizationService.Get("Settings.NearTray", _currentLang);
+        PlaceLeftBtn.Content = LocalizationService.Get("Settings.Left", _currentLang);
+        SetHudTitle.Text = LocalizationService.Get("Settings.HudTitle", _currentLang);
+        SetHudDesc.Text = LocalizationService.Get("Settings.HudDesc", _currentLang);
+        SetHudLockLabel.Text = LocalizationService.Get("Settings.HudLock", _currentLang);
+        SetAppearanceLabel.Text = LocalizationService.Get("Settings.Appearance", _currentLang);
+        ThemeDarkBtn.Content = LocalizationService.Get("Settings.ThemeDark", _currentLang);
+        ThemeLightBtn.Content = LocalizationService.Get("Settings.ThemeLight", _currentLang);
+        ThemeAutoBtn.Content = LocalizationService.Get("Settings.ThemeAuto", _currentLang);
+        SetTrayStyleLabel.Text = LocalizationService.Get("Settings.TrayStyle", _currentLang);
+        TrayBadgeBtn.Content = LocalizationService.Get("Settings.TrayBadge", _currentLang);
+        TrayMinimalBtn.Content = LocalizationService.Get("Settings.TrayMinimal", _currentLang);
+        SetAlertTitle.Text = LocalizationService.Get("Settings.AlertTitle", _currentLang);
+        SetAlertDesc.Text = LocalizationService.Get("Settings.AlertDesc", _currentLang);
+        SetPollRateLabel.Text = LocalizationService.Get("Settings.PollRate", _currentLang);
+        SetAutoStartTitle.Text = LocalizationService.Get("Settings.AutoStartTitle", _currentLang);
+        SetAutoStartDesc.Text = LocalizationService.Get("Settings.AutoStartDesc", _currentLang);
+
+        LogsBtn.Content = LocalizationService.Get("Btn.Logs", _currentLang);
+        ResetBtn.Content = LocalizationService.Get("Btn.Reset", _currentLang);
+        QuitBtn.Content = LocalizationService.Get("Btn.Quit", _currentLang);
+        LangBtn.Content = config.Language.Equals("Auto", StringComparison.OrdinalIgnoreCase)
+            ? $"Auto ({_currentLang.ToUpperInvariant()})"
+            : _currentLang.ToUpperInvariant();
+    }
+
+    private void UpdateSecondaryHardwareChips(ThermalSnapshot snapshot)
+    {
+        bool hasGpu = snapshot.GpuTempC.HasValue;
+        bool hasSsd = snapshot.StorageTempC.HasValue;
+
+        if (!hasGpu && !hasSsd)
+        {
+            SecondarySensorsGrid.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        SecondarySensorsGrid.Visibility = Visibility.Visible;
+
+        if (hasGpu)
+        {
+            GpuChip.Visibility = Visibility.Visible;
+            Grid.SetColumn(GpuChip, 0);
+            Grid.SetColumnSpan(GpuChip, hasSsd ? 1 : 3);
+            GpuChipLabel.Text = string.IsNullOrWhiteSpace(snapshot.GpuName) ? "GPU" : snapshot.GpuName;
+            GpuChipValue.Text = $"{snapshot.GpuTempC!.Value:0}°C";
+        }
+        else
+        {
+            GpuChip.Visibility = Visibility.Collapsed;
+        }
+
+        if (hasSsd)
+        {
+            SsdChip.Visibility = Visibility.Visible;
+            Grid.SetColumn(SsdChip, hasGpu ? 2 : 0);
+            Grid.SetColumnSpan(SsdChip, hasGpu ? 1 : 3);
+            SsdChipLabel.Text = string.IsNullOrWhiteSpace(snapshot.StorageName) ? "NVMe SSD" : snapshot.StorageName;
+            SsdChipValue.Text = $"{snapshot.StorageTempC!.Value:0}°C";
+        }
+        else
+        {
+            SsdChip.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void UpdateAdvisorBanner(ThermalSnapshot snapshot, ThermoPulseConfig config, WpfColor accentColor)
+    {
+        ThermalDiagnostic diag = ThermalAdvisor.Analyze(snapshot, config);
+        AdvisorText.Text = LocalizationService.FormatDiagnostic(diag, _currentLang);
+        AdvisorText.Foreground = new SolidColorBrush(accentColor);
+        AdvisorBanner.Background = new SolidColorBrush(WpfColor.FromArgb(24, accentColor.R, accentColor.G, accentColor.B));
+        AdvisorBanner.BorderBrush = new SolidColorBrush(WpfColor.FromArgb(65, accentColor.R, accentColor.G, accentColor.B));
+    }
+
     private void UpdatePowerPlanBar(IReadOnlyList<PowerPlanInfo> plans)
     {
         PowerPlanInfo? active = plans.FirstOrDefault(p => p.IsActive);
-        ActivePowerPlanText.Text = active?.Name ?? "Profil système";
+        ActivePowerPlanText.Text = active?.Name ?? "Windows";
 
         if (plans.Count < 2)
         {
             PowerPlanToggleButton.IsEnabled = false;
-            PowerPlanToggleButton.Content = "Profil unique";
+            PowerPlanToggleButton.Content = LocalizationService.Get("Power.Single", _currentLang);
             return;
         }
 
@@ -166,38 +351,41 @@ public partial class FlyoutWindow : Window
              active.Name.Contains("Éco", StringComparison.OrdinalIgnoreCase) ||
              active.Name.Contains("Power saver", StringComparison.OrdinalIgnoreCase));
 
-        PowerPlanToggleButton.Content = isCurrentlyQuiet ? "Mode Normal" : "Passer en Quiet";
+        PowerPlanToggleButton.Content = LocalizationService.Get(
+            isCurrentlyQuiet ? "Power.ToNormal" : "Power.ToQuiet",
+            _currentLang);
     }
 
-    private void UpdateCoreMatrix(ThermalSnapshot snapshot, ThermoPulseConfig config)
+    private void UpdateCoreMatrix(ThermalSnapshot snapshot, ThermoPulseConfig config, ThemePalette palette)
     {
         CoreClockSummaryText.Text = snapshot.CoreClockMhz.HasValue
             ? $"{snapshot.CoreClockMhz.Value / 1000f:0.00} GHz"
             : "-- GHz";
 
+        var cardBrush = ThemeService.Brush(palette.CardBg);
         var pCores = snapshot.Cores.Where(c => c.IsPCore).ToList();
         var eCores = snapshot.Cores.Where(c => c.IsECore).ToList();
 
         if (pCores.Count == 0 && eCores.Count == 0)
         {
-            PCoreHeaderText.Text = "CŒURS CPU";
+            PCoreHeaderText.Text = LocalizationService.Get("Cores.Cpu", _currentLang);
             PCoreSummaryText.Text = snapshot.Cores.Count > 0 ? $"Max {snapshot.Cores.Max(c => c.TempC):0}°C" : "";
-            PCoreMatrix.ItemsSource = BuildCoreTiles(snapshot.Cores, "C", config);
+            PCoreMatrix.ItemsSource = BuildCoreTiles(snapshot.Cores, "C", config, cardBrush, palette);
             ECoreSection.Visibility = Visibility.Collapsed;
             return;
         }
 
         PCoreHeaderText.Text = "P-CORES";
         PCoreSummaryText.Text = pCores.Count > 0
-            ? $"Max {pCores.Max(c => c.TempC):0}° · Moy {pCores.Average(c => c.TempC):0}°"
+            ? $"Max {pCores.Max(c => c.TempC):0}° · {LocalizationService.Get("Kpi.Avg", _currentLang)} {pCores.Average(c => c.TempC):0}°"
             : "";
-        PCoreMatrix.ItemsSource = BuildCoreTiles(pCores, "P", config);
+        PCoreMatrix.ItemsSource = BuildCoreTiles(pCores, "P", config, cardBrush, palette);
 
         if (eCores.Count > 0)
         {
             ECoreSection.Visibility = Visibility.Visible;
-            ECoreSummaryText.Text = $"Max {eCores.Max(c => c.TempC):0}° · Moy {eCores.Average(c => c.TempC):0}°";
-            ECoreMatrix.ItemsSource = BuildCoreTiles(eCores, "E", config);
+            ECoreSummaryText.Text = $"Max {eCores.Max(c => c.TempC):0}° · {LocalizationService.Get("Kpi.Avg", _currentLang)} {eCores.Average(c => c.TempC):0}°";
+            ECoreMatrix.ItemsSource = BuildCoreTiles(eCores, "E", config, cardBrush, palette);
         }
         else
         {
@@ -208,7 +396,9 @@ public partial class FlyoutWindow : Window
     private static List<CoreTileItem> BuildCoreTiles(
         IReadOnlyList<CoreTempReading> cores,
         string prefix,
-        ThermoPulseConfig config)
+        ThermoPulseConfig config,
+        WpfBrush cardBrush,
+        ThemePalette palette)
     {
         if (cores.Count == 0)
         {
@@ -223,48 +413,70 @@ public partial class FlyoutWindow : Window
             CoreTempReading core = cores[i];
             ThermalZone zone = ThermalClassifier.Classify(core.TempC, config);
             ThermalVisualTheme theme = ThermalClassifier.GetVisualTheme(zone);
-            var accent = new SolidColorBrush(WpfColor.FromRgb(theme.R, theme.G, theme.B));
+            var accent = ThemeService.Brush(WpfColor.FromRgb(theme.R, theme.G, theme.B));
             bool isHottest = MathF.Abs(core.TempC - hottest) < 0.1f && core.TempC >= config.WarmThresholdC;
             var border = isHottest
-                ? new SolidColorBrush(WpfColor.FromArgb(140, theme.R, theme.G, theme.B))
-                : new SolidColorBrush(WpfColor.FromArgb(26, 255, 255, 255));
+                ? ThemeService.Brush(WpfColor.FromArgb(145, theme.R, theme.G, theme.B))
+                : ThemeService.Brush(palette.SubtleBorder);
 
             list.Add(new CoreTileItem(
                 $"{prefix}{i + 1}",
                 $"{core.TempC:0}°",
                 Math.Clamp(core.TempC, 30, 100),
                 accent,
-                border));
+                border,
+                cardBrush));
         }
 
         return list;
     }
 
-    private void UpdateSettingsTab(ThermoPulseConfig config, bool autoStartEnabled)
+    private void UpdateSettingsTab(ThermoPulseConfig config, bool autoStartEnabled, ThemePalette palette)
     {
-        PillToggleButton.Content = config.ShowTaskbarPill ? "Activée" : "Masquée";
-        SetActiveChip(PillToggleButton, config.ShowTaskbarPill);
-        AutoStartButton.Content = autoStartEnabled ? "Activé" : "Désactivé";
-        SetActiveChip(AutoStartButton, autoStartEnabled);
+        PillToggleButton.Content = LocalizationService.Get(config.ShowTaskbarPill ? "Btn.EnabledFem" : "Btn.Hidden", _currentLang);
+        SetActiveChip(PillToggleButton, config.ShowTaskbarPill, palette);
+
+        HudToggleButton.Content = LocalizationService.Get(config.ShowHudOverlay ? "Btn.Enabled" : "Btn.Disabled", _currentLang);
+        SetActiveChip(HudToggleButton, config.ShowHudOverlay, palette);
+
+        HudLockButton.Content = LocalizationService.Get(config.HudLocked ? "Settings.HudLocked" : "Settings.HudUnlocked", _currentLang);
+        SetActiveChip(HudLockButton, !config.HudLocked, palette);
+
+        AutoStartButton.Content = LocalizationService.Get(autoStartEnabled ? "Btn.Enabled" : "Btn.Disabled", _currentLang);
+        SetActiveChip(AutoStartButton, autoStartEnabled, palette);
+
         AlertThresholdText.Text = $"{config.CriticalThresholdC:0}°C";
 
         bool isLeft = string.Equals(config.PillPlacement, "LeftTaskbar", StringComparison.OrdinalIgnoreCase);
-        SetActiveChip(PlaceNearTrayBtn, !isLeft);
-        SetActiveChip(PlaceLeftBtn, isLeft);
+        SetActiveChip(PlaceNearTrayBtn, !isLeft, palette);
+        SetActiveChip(PlaceLeftBtn, isLeft, palette);
 
-        SetActiveChip(Poll500Btn, config.PollIntervalMs <= 600);
-        SetActiveChip(Poll1000Btn, config.PollIntervalMs is > 600 and <= 1500);
-        SetActiveChip(Poll2000Btn, config.PollIntervalMs > 1500);
+        SetActiveChip(ThemeDarkBtn, string.Equals(config.ThemeMode, "Dark", StringComparison.OrdinalIgnoreCase), palette);
+        SetActiveChip(ThemeLightBtn, string.Equals(config.ThemeMode, "Light", StringComparison.OrdinalIgnoreCase), palette);
+        SetActiveChip(ThemeAutoBtn, string.Equals(config.ThemeMode, "Auto", StringComparison.OrdinalIgnoreCase), palette);
+
+        bool isMinimal = string.Equals(config.TrayIconStyle, "Minimal", StringComparison.OrdinalIgnoreCase);
+        SetActiveChip(TrayBadgeBtn, !isMinimal, palette);
+        SetActiveChip(TrayMinimalBtn, isMinimal, palette);
+
+        SetActiveChip(Poll500Btn, config.PollIntervalMs <= 600, palette);
+        SetActiveChip(Poll1000Btn, config.PollIntervalMs is > 600 and <= 1500, palette);
+        SetActiveChip(Poll2000Btn, config.PollIntervalMs > 1500, palette);
+
+        if (_updateCheckUrl is null)
+        {
+            UpdateBtn.Content = LocalizationService.Get("Btn.CheckUpdates", _currentLang);
+        }
     }
 
-    private static void SetActiveChip(System.Windows.Controls.Button btn, bool active)
+    private static void SetActiveChip(System.Windows.Controls.Button btn, bool active, ThemePalette palette)
     {
         btn.Background = active
-            ? new SolidColorBrush(WpfColor.FromArgb(64, 56, 189, 248))
-            : new SolidColorBrush(WpfColor.FromArgb(20, 255, 255, 255));
+            ? ThemeService.Brush(WpfColor.FromArgb(64, 14, 165, 233))
+            : ThemeService.Brush(palette.IsDark ? WpfColor.FromArgb(20, 255, 255, 255) : WpfColor.FromArgb(18, 15, 23, 42));
         btn.Foreground = active
-            ? new SolidColorBrush(WpfColor.FromRgb(56, 189, 248))
-            : new SolidColorBrush(WpfColor.FromRgb(203, 213, 225));
+            ? ThemeService.Brush(palette.IsDark ? WpfColor.FromRgb(56, 189, 248) : WpfColor.FromRgb(2, 132, 199))
+            : ThemeService.Brush(palette.TextSecondary);
     }
 
     private void SelectTab(FlyoutTab tab)
@@ -274,19 +486,20 @@ public partial class FlyoutWindow : Window
         CoresPanel.Visibility = tab == FlyoutTab.Cores ? Visibility.Visible : Visibility.Collapsed;
         SettingsPanel.Visibility = tab == FlyoutTab.Settings ? Visibility.Visible : Visibility.Collapsed;
 
-        StyleTabButton(TabOverviewBtn, tab == FlyoutTab.Overview);
-        StyleTabButton(TabCoresBtn, tab == FlyoutTab.Cores);
-        StyleTabButton(TabSettingsBtn, tab == FlyoutTab.Settings);
+        ThemePalette palette = ThemeService.GetPalette(null);
+        StyleTabButton(TabOverviewBtn, tab == FlyoutTab.Overview, palette);
+        StyleTabButton(TabCoresBtn, tab == FlyoutTab.Cores, palette);
+        StyleTabButton(TabSettingsBtn, tab == FlyoutTab.Settings, palette);
     }
 
-    private static void StyleTabButton(System.Windows.Controls.Button btn, bool active)
+    private static void StyleTabButton(System.Windows.Controls.Button btn, bool active, ThemePalette palette)
     {
         btn.Background = active
-            ? new SolidColorBrush(WpfColor.FromRgb(30, 41, 59))
+            ? ThemeService.Brush(palette.TabActiveBg)
             : System.Windows.Media.Brushes.Transparent;
         btn.Foreground = active
-            ? new SolidColorBrush(WpfColor.FromRgb(248, 250, 252))
-            : new SolidColorBrush(WpfColor.FromRgb(148, 163, 184));
+            ? ThemeService.Brush(palette.TextPrimary)
+            : ThemeService.Brush(palette.TextMuted);
     }
 
     private void RenderSparkline(IReadOnlyList<ThermalSample> history, ThermoPulseConfig config, WpfColor accent)
@@ -376,50 +589,19 @@ public partial class FlyoutWindow : Window
         ChartHoverText.Text = _latestClockMhz.HasValue ? $"{_latestClockMhz.Value / 1000f:0.00} GHz" : "-- GHz";
     }
 
-    private void OnWindowDeactivated(object? sender, EventArgs e)
+    private void RenderElementToPng(FrameworkElement element, string filePath)
     {
-        if (!_isPinned)
-        {
-            Hide();
-        }
-    }
-
-    private void OnTabOverviewClicked(object sender, RoutedEventArgs e) => SelectTab(FlyoutTab.Overview);
-    private void OnTabCoresClicked(object sender, RoutedEventArgs e) => SelectTab(FlyoutTab.Cores);
-    private void OnTabSettingsClicked(object sender, RoutedEventArgs e) => SelectTab(FlyoutTab.Settings);
-
-    public void ExportShowcasePngs(
-        string outputDir,
-        ThermalSnapshot snapshot,
-        IReadOnlyList<ThermalSample> history,
-        ThermoPulseConfig config,
-        IReadOnlyList<PowerPlanInfo> powerPlans,
-        bool autoStartEnabled)
-    {
-        Directory.CreateDirectory(outputDir);
-        ThermalVisualTheme theme = ThermalClassifier.GetVisualTheme(snapshot.Zone, snapshot.IsThrottling);
-        var accentColor = WpfColor.FromRgb(theme.R, theme.G, theme.B);
-
-        SelectTab(FlyoutTab.Overview);
-        UpdateView(snapshot, history, config, powerPlans, autoStartEnabled);
-        HeroArcGauge.SetImmediateValue(snapshot.PackageTempC, accentColor);
-        RenderElementToPng(RootCard, Path.Combine(outputDir, "flyout-overview.png"));
-
-        SelectTab(FlyoutTab.Cores);
-        UpdateView(snapshot, history, config, powerPlans, autoStartEnabled);
-        RenderElementToPng(RootCard, Path.Combine(outputDir, "flyout-cores.png"));
-    }
-
-    private static void RenderElementToPng(FrameworkElement element, string filePath)
-    {
-        element.Measure(new WpfSize(double.PositiveInfinity, double.PositiveInfinity));
-        element.Arrange(new Rect(new WpfPoint(0, 0), element.DesiredSize));
+        double targetWidth = Width > 0 ? Width : 432.0;
+        element.InvalidateMeasure();
+        element.Measure(new WpfSize(targetWidth, double.PositiveInfinity));
+        double targetHeight = element.DesiredSize.Height;
+        element.Arrange(new Rect(0, 0, targetWidth, targetHeight));
         element.UpdateLayout();
 
         const double dpi = 192.0;
         const double scale = dpi / 96.0;
-        int pixelW = Math.Max(1, (int)Math.Ceiling(element.ActualWidth * scale));
-        int pixelH = Math.Max(1, (int)Math.Ceiling(element.ActualHeight * scale));
+        int pixelW = Math.Max(1, (int)Math.Ceiling(targetWidth * scale));
+        int pixelH = Math.Max(1, (int)Math.Ceiling(targetHeight * scale));
 
         var rtb = new RenderTargetBitmap(pixelW, pixelH, dpi, dpi, PixelFormats.Pbgra32);
         rtb.Render(element);
@@ -438,11 +620,31 @@ public partial class FlyoutWindow : Window
         }
 
         var menu = new Forms.ContextMenuStrip();
-        string? exePath = ProcessCpuSampler.TryGetExecutablePath(proc.Pid);
+        bool isProtected = ProcessControlService.IsProtectedProcess(proc.Name, proc.Pid);
 
+        if (!isProtected)
+        {
+            var lowerItem = new Forms.ToolStripMenuItem(LocalizationService.Get("Proc.LowerPriority", _currentLang));
+            lowerItem.Click += (_, _) =>
+            {
+                ProcessControlService.SetPriority(proc.Pid, ProcessPriorityClass.BelowNormal);
+                ProcessActionCompleted?.Invoke(this, EventArgs.Empty);
+            };
+            menu.Items.Add(lowerItem);
+
+            var normalItem = new Forms.ToolStripMenuItem(LocalizationService.Get("Proc.NormalPriority", _currentLang));
+            normalItem.Click += (_, _) =>
+            {
+                ProcessControlService.SetPriority(proc.Pid, ProcessPriorityClass.Normal);
+                ProcessActionCompleted?.Invoke(this, EventArgs.Empty);
+            };
+            menu.Items.Add(normalItem);
+        }
+
+        string? exePath = ProcessCpuSampler.TryGetExecutablePath(proc.Pid);
         if (!string.IsNullOrEmpty(exePath))
         {
-            var openLoc = new Forms.ToolStripMenuItem("Ouvrir l'emplacement du fichier");
+            var openLoc = new Forms.ToolStripMenuItem(LocalizationService.Get("Proc.OpenLocation", _currentLang));
             openLoc.Click += (_, _) =>
             {
                 Process.Start(new ProcessStartInfo
@@ -455,25 +657,85 @@ public partial class FlyoutWindow : Window
             menu.Items.Add(openLoc);
         }
 
-        var copyName = new Forms.ToolStripMenuItem($"Copier \"{proc.Name}\"");
+        var copyName = new Forms.ToolStripMenuItem(LocalizationService.Format("Proc.CopyName", _currentLang, proc.Name));
         copyName.Click += (_, _) => System.Windows.Clipboard.SetText(proc.Name);
         menu.Items.Add(copyName);
+
+        if (!isProtected)
+        {
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            var killItem = new Forms.ToolStripMenuItem(LocalizationService.Get("Proc.Terminate", _currentLang));
+            killItem.Click += (_, _) =>
+            {
+                ProcessControlService.TryTerminate(proc.Pid);
+                ProcessActionCompleted?.Invoke(this, EventArgs.Empty);
+            };
+            menu.Items.Add(killItem);
+        }
 
         menu.Show(Forms.Cursor.Position);
     }
 
+    private async void OnCheckUpdatesClicked(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(_updateCheckUrl))
+        {
+            Process.Start(new ProcessStartInfo { FileName = _updateCheckUrl, UseShellExecute = true });
+            return;
+        }
+
+        UpdateBtn.IsEnabled = false;
+        UpdateBtn.Content = LocalizationService.Get("Btn.CheckingUpdates", _currentLang);
+
+        UpdateCheckResult result = await UpdateCheckerService.CheckForUpdatesAsync("1.1.0");
+        UpdateBtn.IsEnabled = true;
+
+        if (!string.IsNullOrEmpty(result.ErrorMessage))
+        {
+            UpdateBtn.Content = LocalizationService.Get("Btn.UpdateError", _currentLang);
+        }
+        else if (result.UpdateAvailable && !string.IsNullOrEmpty(result.ReleaseUrl))
+        {
+            _updateCheckUrl = result.ReleaseUrl;
+            UpdateBtn.Content = LocalizationService.Format("Btn.UpdateAvailable", _currentLang, result.LatestVersion);
+        }
+        else
+        {
+            UpdateBtn.Content = LocalizationService.Get("Btn.UpToDate", _currentLang);
+        }
+    }
+
+    private void OnWindowDeactivated(object? sender, EventArgs e)
+    {
+        if (!_isPinned)
+        {
+            Hide();
+        }
+    }
+
+    private void OnTabOverviewClicked(object sender, RoutedEventArgs e) => SelectTab(FlyoutTab.Overview);
+    private void OnTabCoresClicked(object sender, RoutedEventArgs e) => SelectTab(FlyoutTab.Cores);
+    private void OnTabSettingsClicked(object sender, RoutedEventArgs e) => SelectTab(FlyoutTab.Settings);
+
     private void OnPinClicked(object sender, RoutedEventArgs e)
     {
         _isPinned = !_isPinned;
-        PinButton.Content = _isPinned ? "Épinglé" : "Épingler";
-        SetActiveChip(PinButton, _isPinned);
+        PinButton.Content = LocalizationService.Get(_isPinned ? "Btn.Pinned" : "Btn.Pin", _currentLang);
     }
 
     private void OnCloseClicked(object sender, RoutedEventArgs e) => Hide();
     private void OnTogglePillClicked(object sender, RoutedEventArgs e) => TogglePillRequested?.Invoke(this, EventArgs.Empty);
     private void OnPlaceNearTrayClicked(object sender, RoutedEventArgs e) => PillPlacementRequested?.Invoke(this, "NearTray");
     private void OnPlaceLeftClicked(object sender, RoutedEventArgs e) => PillPlacementRequested?.Invoke(this, "LeftTaskbar");
+    private void OnToggleHudClicked(object sender, RoutedEventArgs e) => ToggleHudRequested?.Invoke(this, EventArgs.Empty);
+    private void OnToggleHudLockClicked(object sender, RoutedEventArgs e) => ToggleHudLockRequested?.Invoke(this, EventArgs.Empty);
     private void OnToggleAutoStartClicked(object sender, RoutedEventArgs e) => ToggleAutoStartRequested?.Invoke(this, EventArgs.Empty);
+    private void OnThemeDarkClicked(object sender, RoutedEventArgs e) => ThemeChangeRequested?.Invoke(this, "Dark");
+    private void OnThemeLightClicked(object sender, RoutedEventArgs e) => ThemeChangeRequested?.Invoke(this, "Light");
+    private void OnThemeAutoClicked(object sender, RoutedEventArgs e) => ThemeChangeRequested?.Invoke(this, "Auto");
+    private void OnCycleLanguageClicked(object sender, RoutedEventArgs e) => CycleLanguageRequested?.Invoke(this, EventArgs.Empty);
+    private void OnTrayBadgeClicked(object sender, RoutedEventArgs e) => TrayStyleChangeRequested?.Invoke(this, "Badge");
+    private void OnTrayMinimalClicked(object sender, RoutedEventArgs e) => TrayStyleChangeRequested?.Invoke(this, "Minimal");
     private void OnDecreaseAlertClicked(object sender, RoutedEventArgs e) => AdjustThresholdRequested?.Invoke(this, -2);
     private void OnIncreaseAlertClicked(object sender, RoutedEventArgs e) => AdjustThresholdRequested?.Invoke(this, 2);
     private void OnPoll500Clicked(object sender, RoutedEventArgs e) => PollIntervalRequested?.Invoke(this, 500);

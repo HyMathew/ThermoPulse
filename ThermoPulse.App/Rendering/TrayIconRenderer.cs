@@ -9,12 +9,18 @@ namespace ThermoPulse.App.Rendering;
 
 /// <summary>
 /// Renders crisp, DPI-scaled numeric temperature icons for the Windows 11 system tray.
+/// Supports both Badge (frosted card + thermal bar) and Minimal (digits only) styles.
 /// </summary>
 public static class TrayIconRenderer
 {
-    public static Bitmap RenderBitmap(float? tempC, ThermalZone zone, bool isDarkTaskbar, int size)
+    public static Bitmap RenderBitmap(float? tempC, ThermalZone zone, bool isDarkTaskbar, int size) =>
+        RenderBitmap(tempC, zone, isDarkTaskbar, size, "Badge");
+
+    public static Bitmap RenderBitmap(float? tempC, ThermalZone zone, bool isDarkTaskbar, int size, string style)
     {
         int clampedSize = Math.Clamp(size, 16, 128);
+        bool isMinimal = string.Equals(style, "Minimal", StringComparison.OrdinalIgnoreCase);
+
         var bmp = new Bitmap(clampedSize, clampedSize, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
 
         using Graphics g = Graphics.FromImage(bmp);
@@ -26,26 +32,30 @@ public static class TrayIconRenderer
         ThermalVisualTheme theme = ThermalClassifier.GetVisualTheme(zone);
         Color accentColor = Color.FromArgb(255, theme.R, theme.G, theme.B);
 
-        Color cardBg = isDarkTaskbar
-            ? Color.FromArgb(238, 17, 24, 39)
-            : Color.FromArgb(242, 248, 250, 252);
-
-        Color textColor = zone is ThermalZone.Hot or ThermalZone.Critical
-            ? accentColor
-            : (isDarkTaskbar ? Color.FromArgb(255, 248, 250, 252) : Color.FromArgb(255, 15, 23, 42));
-
         float pad = Math.Max(0f, clampedSize * 0.03f);
         float w = clampedSize - pad * 2f;
         float h = clampedSize - pad * 2f;
-        float radius = Math.Max(2f, clampedSize * 0.18f);
 
-        using (GraphicsPath bgPath = CreateRoundedRectPath(pad, pad, w, h, radius))
-        using (var bgBrush = new SolidBrush(cardBg))
+        if (!isMinimal)
         {
+            Color cardBg = isDarkTaskbar
+                ? Color.FromArgb(238, 17, 24, 39)
+                : Color.FromArgb(242, 248, 250, 252);
+
+            float radius = Math.Max(2f, clampedSize * 0.18f);
+            using GraphicsPath bgPath = CreateRoundedRectPath(pad, pad, w, h, radius);
+            using var bgBrush = new SolidBrush(cardBg);
             g.FillPath(bgBrush, bgPath);
         }
 
-        // Bottom thermal accent strip for instant peripheral color cue.
+        Color textColor = isMinimal
+            ? (zone == ThermalZone.Unknown
+                ? (isDarkTaskbar ? Color.FromArgb(220, 203, 213, 225) : Color.FromArgb(220, 30, 41, 59))
+                : accentColor)
+            : (zone is ThermalZone.Hot or ThermalZone.Critical
+                ? accentColor
+                : (isDarkTaskbar ? Color.FromArgb(255, 248, 250, 252) : Color.FromArgb(255, 15, 23, 42)));
+
         float barHeight = Math.Max(2f, clampedSize * 0.14f);
         float barWidth = w * 0.78f;
         float barX = (clampedSize - barWidth) / 2f;
@@ -61,7 +71,9 @@ public static class TrayIconRenderer
             ? Math.Clamp((int)MathF.Round(tempC.Value), 0, 199).ToString()
             : "--";
 
-        float baseFontRatio = text.Length >= 3 ? 0.44f : 0.56f;
+        float baseFontRatio = isMinimal
+            ? (text.Length >= 3 ? 0.48f : 0.62f)
+            : (text.Length >= 3 ? 0.44f : 0.56f);
         float fontSizePx = clampedSize * baseFontRatio;
 
         using var font = new Font("Segoe UI", fontSizePx, FontStyle.Bold, GraphicsUnit.Pixel);
@@ -79,9 +91,9 @@ public static class TrayIconRenderer
         return bmp;
     }
 
-    public static Icon CreateIcon(float? tempC, ThermalZone zone, bool isDarkTaskbar, int size)
+    public static Icon CreateIcon(float? tempC, ThermalZone zone, bool isDarkTaskbar, int size, string style = "Badge")
     {
-        using Bitmap bmp = RenderBitmap(tempC, zone, isDarkTaskbar, size);
+        using Bitmap bmp = RenderBitmap(tempC, zone, isDarkTaskbar, size, style);
         IntPtr hIcon = bmp.GetHicon();
         try
         {

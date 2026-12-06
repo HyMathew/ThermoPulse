@@ -1,9 +1,11 @@
 ﻿using System.Diagnostics;
 using System.Drawing;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using ThermoPulse.App.Interop;
 using ThermoPulse.App.Rendering;
+using ThermoPulse.App.Services;
 using ThermoPulse.App.Views;
 using ThermoPulse.Core.Models;
 using ThermoPulse.Core.Services;
@@ -13,9 +15,15 @@ namespace ThermoPulse.App;
 
 public partial class App : System.Windows.Application
 {
+    private const int HotkeyFlyoutId = 0x5401;
+    private const int HotkeyHudId = 0x5402;
+    private const uint VkT = 0x54;
+    private const uint VkH = 0x48;
+
     private Mutex? _singleInstanceMutex;
     private Forms.NotifyIcon? _notifyIcon;
     private Icon? _currentTrayIcon;
+    private HwndSource? _hotkeySource;
 
     private ConfigService _configService = null!;
     private ThermoPulseConfig _config = null!;
@@ -27,10 +35,17 @@ public partial class App : System.Windows.Application
 
     private FlyoutWindow _flyout = null!;
     private TaskbarPillWindow _pill = null!;
+    private HudOverlayWindow _hud = null!;
     private DispatcherTimer _pollTimer = null!;
 
+    private Forms.ToolStripMenuItem _openMenuItem = null!;
     private Forms.ToolStripMenuItem _pillMenuItem = null!;
+    private Forms.ToolStripMenuItem _hudMenuItem = null!;
+    private Forms.ToolStripMenuItem _hudLockMenuItem = null!;
     private Forms.ToolStripMenuItem _alertMenuItem = null!;
+    private Forms.ToolStripMenuItem _resetMenuItem = null!;
+    private Forms.ToolStripMenuItem _logsMenuItem = null!;
+    private Forms.ToolStripMenuItem _quitMenuItem = null!;
 
     private bool _isPolling;
     private DateTime _lastAlertUtc = DateTime.MinValue;
@@ -75,6 +90,7 @@ public partial class App : System.Windows.Application
 
         InitializeWindows();
         InitializeTrayIcon();
+        InitializeHotkeys();
 
         _pollTimer = new DispatcherTimer
         {
@@ -116,7 +132,7 @@ public partial class App : System.Windows.Application
     {
         try
         {
-            var cfg = new ThermoPulseConfig();
+            var cfg = new ThermoPulseConfig { Language = "en", ThemeMode = "Dark" };
             var hist = new ThermalHistoryBuffer(300);
             var proc = new ProcessCpuSampler();
             var powerSvc = new PowerPlanService();
@@ -126,10 +142,9 @@ public partial class App : System.Windows.Application
             Thread.Sleep(250);
             ThermalSnapshot snap = provider.CaptureSnapshot(cfg, hist, proc);
 
-            // Sample several real ticks so the sparkline reflects actual thermal readings.
             for (int i = 0; i < 36; i++)
             {
-                Thread.Sleep(120);
+                Thread.Sleep(100);
                 snap = provider.CaptureSnapshot(cfg, hist, proc);
             }
 
@@ -143,6 +158,10 @@ public partial class App : System.Windows.Application
             var pill = new TaskbarPillWindow();
             pill.ExportShowcasePng(System.IO.Path.Combine(outputDir, "taskbar-pill.png"), snap, hist.GetSamples());
             pill.Close();
+
+            var hud = new HudOverlayWindow();
+            hud.ExportShowcasePng(System.IO.Path.Combine(outputDir, "hud-osd.png"), snap);
+            hud.Close();
         }
         finally
         {
@@ -152,46 +171,62 @@ public partial class App : System.Windows.Application
 
     private void InitializeWindows()
     {
+        string lang = LocalizationService.ResolveLanguage(_config.Language);
+
         _flyout = new FlyoutWindow();
         _flyout.TogglePillRequested += (_, _) => SetPillEnabled(!_config.ShowTaskbarPill);
         _flyout.PillPlacementRequested += (_, placement) => SetPillPlacement(placement);
+        _flyout.ToggleHudRequested += (_, _) => SetHudEnabled(!_config.ShowHudOverlay);
+        _flyout.ToggleHudLockRequested += (_, _) => ToggleHudLock();
         _flyout.ToggleAutoStartRequested += (_, _) => ToggleAutoStart();
+        _flyout.ThemeChangeRequested += (_, theme) => SetThemeMode(theme);
+        _flyout.CycleLanguageRequested += (_, _) => CycleLanguage();
+        _flyout.TrayStyleChangeRequested += (_, style) => SetTrayIconStyle(style);
         _flyout.AdjustThresholdRequested += (_, delta) => AdjustAlertThreshold(delta);
         _flyout.PollIntervalRequested += (_, ms) => SetPollInterval(ms);
         _flyout.TogglePowerPlanRequested += (_, _) => TogglePowerPlan();
         _flyout.ResetStatsRequested += (_, _) => ResetSessionStats();
         _flyout.OpenLogsRequested += (_, _) => OpenLogsFolder();
+        _flyout.ProcessActionCompleted += async (_, _) => await PollOnceAsync();
         _flyout.QuitRequested += (_, _) => ExitApplication();
 
         _pill = new TaskbarPillWindow();
         _pill.PillClicked += (_, _) => ToggleFlyout();
         _pill.PlacementChangeRequested += (_, placement) => SetPillPlacement(placement);
         _pill.HidePillRequested += (_, _) => SetPillEnabled(false);
+        _pill.SetEnabled(_config.ShowTaskbarPill, _config.PillPlacement, _latestSnapshot, _history.GetSamples(), lang, _config.ThemeMode);
 
-        _pill.SetEnabled(_config.ShowTaskbarPill, _config.PillPlacement, _latestSnapshot, _history.GetSamples());
+        _hud = new HudOverlayWindow();
+        _hud.PositionSaved += (_, pos) =>
+        {
+            _config.HudLeft = pos.Left;
+            _config.HudTop = pos.Top;
+            _configService.Save(_config);
+        };
+        _hud.ApplyConfig(_config);
     }
 
     private void InitializeTrayIcon()
     {
         var menu = new Forms.ContextMenuStrip();
 
-        var openItem = new Forms.ToolStripMenuItem("Ouvrir le tableau de bord");
-        openItem.Click += (_, _) => ToggleFlyout(forceShow: true);
-        menu.Items.Add(openItem);
+        _openMenuItem = new Forms.ToolStripMenuItem();
+        _openMenuItem.Click += (_, _) => ToggleFlyout(forceShow: true);
+        menu.Items.Add(_openMenuItem);
 
-        _pillMenuItem = new Forms.ToolStripMenuItem("Afficher la pilule barre des tâches")
-        {
-            Checked = _config.ShowTaskbarPill,
-            CheckOnClick = false
-        };
+        _pillMenuItem = new Forms.ToolStripMenuItem { Checked = _config.ShowTaskbarPill, CheckOnClick = false };
         _pillMenuItem.Click += (_, _) => SetPillEnabled(!_config.ShowTaskbarPill);
         menu.Items.Add(_pillMenuItem);
 
-        _alertMenuItem = new Forms.ToolStripMenuItem($"Alertes actives (≥ {_config.CriticalThresholdC:0}°C)")
-        {
-            Checked = _config.AlertsEnabled,
-            CheckOnClick = false
-        };
+        _hudMenuItem = new Forms.ToolStripMenuItem { Checked = _config.ShowHudOverlay, CheckOnClick = false };
+        _hudMenuItem.Click += (_, _) => SetHudEnabled(!_config.ShowHudOverlay);
+        menu.Items.Add(_hudMenuItem);
+
+        _hudLockMenuItem = new Forms.ToolStripMenuItem { Checked = _config.HudLocked, CheckOnClick = false };
+        _hudLockMenuItem.Click += (_, _) => ToggleHudLock();
+        menu.Items.Add(_hudLockMenuItem);
+
+        _alertMenuItem = new Forms.ToolStripMenuItem { Checked = _config.AlertsEnabled, CheckOnClick = false };
         _alertMenuItem.Click += (_, _) =>
         {
             _config.AlertsEnabled = !_config.AlertsEnabled;
@@ -202,27 +237,30 @@ public partial class App : System.Windows.Application
 
         menu.Items.Add(new Forms.ToolStripSeparator());
 
-        var resetItem = new Forms.ToolStripMenuItem("Réinitialiser Min / Max / Pics");
-        resetItem.Click += (_, _) => ResetSessionStats();
-        menu.Items.Add(resetItem);
+        _resetMenuItem = new Forms.ToolStripMenuItem();
+        _resetMenuItem.Click += (_, _) => ResetSessionStats();
+        menu.Items.Add(_resetMenuItem);
 
-        var logsItem = new Forms.ToolStripMenuItem("Ouvrir le dossier des logs CSV");
-        logsItem.Click += (_, _) => OpenLogsFolder();
-        menu.Items.Add(logsItem);
+        _logsMenuItem = new Forms.ToolStripMenuItem();
+        _logsMenuItem.Click += (_, _) => OpenLogsFolder();
+        menu.Items.Add(_logsMenuItem);
 
         menu.Items.Add(new Forms.ToolStripSeparator());
 
-        var quitItem = new Forms.ToolStripMenuItem("Quitter ThermoPulse");
-        quitItem.Click += (_, _) => ExitApplication();
-        menu.Items.Add(quitItem);
+        _quitMenuItem = new Forms.ToolStripMenuItem();
+        _quitMenuItem.Click += (_, _) => ExitApplication();
+        menu.Items.Add(_quitMenuItem);
+
+        RefreshTrayMenuLocalization();
 
         int iconSize = NativeMethods.GetSmallTrayIconSize();
-        _currentTrayIcon = TrayIconRenderer.CreateIcon(null, ThermalZone.Unknown, NativeMethods.IsSystemTaskbarDark(), iconSize);
+        _currentTrayIcon = TrayIconRenderer.CreateIcon(
+            null, ThermalZone.Unknown, NativeMethods.IsSystemTaskbarDark(), iconSize, _config.TrayIconStyle);
 
         _notifyIcon = new Forms.NotifyIcon
         {
             Icon = _currentTrayIcon,
-            Text = "ThermoPulse — Initialisation...",
+            Text = "ThermoPulse",
             Visible = true,
             ContextMenuStrip = menu
         };
@@ -234,6 +272,59 @@ public partial class App : System.Windows.Application
                 ToggleFlyout();
             }
         };
+    }
+
+    private void InitializeHotkeys()
+    {
+        if (!_config.HotkeysEnabled)
+        {
+            return;
+        }
+
+        var parameters = new HwndSourceParameters("ThermoPulseHotkeyHost")
+        {
+            Width = 0,
+            Height = 0,
+            WindowStyle = 0
+        };
+
+        _hotkeySource = new HwndSource(parameters);
+        _hotkeySource.AddHook(HotkeyWndProc);
+
+        NativeMethods.RegisterHotKey(_hotkeySource.Handle, HotkeyFlyoutId, NativeMethods.MOD_CONTROL | NativeMethods.MOD_ALT | NativeMethods.MOD_NOREPEAT, VkT);
+        NativeMethods.RegisterHotKey(_hotkeySource.Handle, HotkeyHudId, NativeMethods.MOD_CONTROL | NativeMethods.MOD_ALT | NativeMethods.MOD_NOREPEAT, VkH);
+    }
+
+    private IntPtr HotkeyWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == NativeMethods.WM_HOTKEY)
+        {
+            int id = wParam.ToInt32();
+            if (id == HotkeyFlyoutId)
+            {
+                ToggleFlyout();
+                handled = true;
+            }
+            else if (id == HotkeyHudId)
+            {
+                SetHudEnabled(!_config.ShowHudOverlay);
+                handled = true;
+            }
+        }
+        return IntPtr.Zero;
+    }
+
+    private void RefreshTrayMenuLocalization()
+    {
+        string lang = LocalizationService.ResolveLanguage(_config.Language);
+        _openMenuItem.Text = LocalizationService.Get("Tray.OpenDashboard", lang);
+        _pillMenuItem.Text = LocalizationService.Get("Tray.ShowPill", lang);
+        _hudMenuItem.Text = LocalizationService.Get("Tray.ShowHud", lang);
+        _hudLockMenuItem.Text = LocalizationService.Get("Tray.LockHud", lang);
+        _alertMenuItem.Text = LocalizationService.Format("Tray.Alerts", lang, $"{_config.CriticalThresholdC:0}");
+        _resetMenuItem.Text = LocalizationService.Get("Tray.Reset", lang);
+        _logsMenuItem.Text = LocalizationService.Get("Tray.OpenLogs", lang);
+        _quitMenuItem.Text = LocalizationService.Get("Tray.Quit", lang);
     }
 
     private async Task PollOnceAsync()
@@ -261,10 +352,16 @@ public partial class App : System.Windows.Application
             UpdateTrayIcon(snapshot);
             MaybeSendThermalAlert(snapshot);
 
+            string lang = LocalizationService.ResolveLanguage(_config.Language);
             IReadOnlyList<ThermalSample> samples = _history.GetSamples();
             if (_config.ShowTaskbarPill)
             {
-                _pill.UpdateTelemetry(snapshot, samples, _config.PillPlacement);
+                _pill.UpdateTelemetry(snapshot, samples, _config.PillPlacement, lang, _config.ThemeMode);
+            }
+
+            if (_config.ShowHudOverlay)
+            {
+                _hud.UpdateTelemetry(snapshot);
             }
 
             if (_flyout.IsVisible)
@@ -276,7 +373,7 @@ public partial class App : System.Windows.Application
         {
             if (_notifyIcon is not null)
             {
-                _notifyIcon.Text = TruncateTooltip($"ThermoPulse — Erreur : {ex.Message}");
+                _notifyIcon.Text = TruncateTooltip($"ThermoPulse: {ex.Message}");
             }
         }
         finally
@@ -294,7 +391,7 @@ public partial class App : System.Windows.Application
 
         int iconSize = NativeMethods.GetSmallTrayIconSize();
         bool dark = NativeMethods.IsSystemTaskbarDark();
-        Icon nextIcon = TrayIconRenderer.CreateIcon(snapshot.PackageTempC, snapshot.Zone, dark, iconSize);
+        Icon nextIcon = TrayIconRenderer.CreateIcon(snapshot.PackageTempC, snapshot.Zone, dark, iconSize, _config.TrayIconStyle);
 
         Icon? oldIcon = _currentTrayIcon;
         _currentTrayIcon = nextIcon;
@@ -303,28 +400,21 @@ public partial class App : System.Windows.Application
 
         string tooltip = snapshot.PackageTempC.HasValue
             ? BuildTooltip(snapshot)
-            : "ThermoPulse — Sonde CPU indisponible (cliquez pour détails)";
+            : "ThermoPulse — Click for sensor status";
         _notifyIcon.Text = TruncateTooltip(tooltip);
     }
 
     private static string BuildTooltip(ThermalSnapshot s)
     {
-        string temp = $"{MathF.Round(s.PackageTempC!.Value):0}°C";
-        string max = s.MaxSessionTempC.HasValue ? $"Max {MathF.Round(s.MaxSessionTempC.Value):0}°C" : "";
-        string pwr = s.PackagePowerWatts.HasValue && s.SensorAvailable ? $"{s.PackagePowerWatts.Value:0}W" : "";
-        string load = s.CpuLoadPercent.HasValue ? $"{s.CpuLoadPercent.Value:0}%" : "";
-
-        var parts = new List<string> { $"CPU {temp}" };
-        if (!string.IsNullOrEmpty(max)) parts.Add(max);
-        if (!string.IsNullOrEmpty(pwr)) parts.Add(pwr);
-        if (!string.IsNullOrEmpty(load)) parts.Add(load);
+        var parts = new List<string> { $"CPU {MathF.Round(s.PackageTempC!.Value):0}°C" };
+        if (s.MaxSessionTempC.HasValue) parts.Add($"Max {MathF.Round(s.MaxSessionTempC.Value):0}°C");
+        if (s.PackagePowerWatts.HasValue && s.SensorAvailable) parts.Add($"{s.PackagePowerWatts.Value:0}W");
+        if (s.GpuTempC.HasValue) parts.Add($"GPU {MathF.Round(s.GpuTempC.Value):0}°C");
         return string.Join(" · ", parts);
     }
 
-    private static string TruncateTooltip(string text)
-    {
-        return text.Length <= 63 ? text : text[..60] + "...";
-    }
+    private static string TruncateTooltip(string text) =>
+        text.Length <= 63 ? text : text[..60] + "...";
 
     private void MaybeSendThermalAlert(ThermalSnapshot snapshot)
     {
@@ -345,13 +435,13 @@ public partial class App : System.Windows.Application
 
         _lastAlertUtc = snapshot.TimestampUtc;
         string culprit = snapshot.TopProcesses.FirstOrDefault() is { } top
-            ? $" · Processus : {top.Name} ({top.CpuPercent:0.0}%)"
+            ? $" · {top.Name} ({top.CpuPercent:0.0}%)"
             : string.Empty;
 
         _notifyIcon.ShowBalloonTip(
             4000,
-            $"Alerte température CPU : {snapshot.PackageTempC.Value:0}°C",
-            $"Le seuil de {_config.CriticalThresholdC:0}°C est dépassé{culprit}.",
+            $"CPU {snapshot.PackageTempC.Value:0}°C",
+            $"Threshold {_config.CriticalThresholdC:0}°C exceeded{culprit}",
             Forms.ToolTipIcon.Warning);
     }
 
@@ -386,13 +476,10 @@ public partial class App : System.Windows.Application
         _pillMenuItem.Checked = enabled;
         _configService.Save(_config);
 
+        string lang = LocalizationService.ResolveLanguage(_config.Language);
         IReadOnlyList<ThermalSample> samples = _history.GetSamples();
-        _pill.SetEnabled(enabled, _config.PillPlacement, _latestSnapshot, samples);
-
-        if (_flyout.IsVisible && _latestSnapshot is not null)
-        {
-            _flyout.UpdateView(_latestSnapshot, samples, _config, _powerPlans, _autoStartEnabled);
-        }
+        _pill.SetEnabled(enabled, _config.PillPlacement, _latestSnapshot, samples, lang, _config.ThemeMode);
+        RefreshFlyoutIfVisible();
     }
 
     private void SetPillPlacement(string placement)
@@ -400,16 +487,72 @@ public partial class App : System.Windows.Application
         _config.PillPlacement = placement;
         _configService.Save(_config);
 
-        IReadOnlyList<ThermalSample> samples = _history.GetSamples();
+        string lang = LocalizationService.ResolveLanguage(_config.Language);
         if (_config.ShowTaskbarPill && _latestSnapshot is not null)
         {
-            _pill.UpdateTelemetry(_latestSnapshot, samples, _config.PillPlacement);
+            _pill.UpdateTelemetry(_latestSnapshot, _history.GetSamples(), _config.PillPlacement, lang, _config.ThemeMode);
         }
 
-        if (_flyout.IsVisible && _latestSnapshot is not null)
+        RefreshFlyoutIfVisible();
+    }
+
+    private void SetHudEnabled(bool enabled)
+    {
+        _config.ShowHudOverlay = enabled;
+        _hudMenuItem.Checked = enabled;
+        _configService.Save(_config);
+        _hud.ApplyConfig(_config);
+        if (enabled && _latestSnapshot is not null)
         {
-            _flyout.UpdateView(_latestSnapshot, samples, _config, _powerPlans, _autoStartEnabled);
+            _hud.UpdateTelemetry(_latestSnapshot);
         }
+        RefreshFlyoutIfVisible();
+    }
+
+    private void ToggleHudLock()
+    {
+        _config.HudLocked = !_config.HudLocked;
+        _hudLockMenuItem.Checked = _config.HudLocked;
+        _configService.Save(_config);
+        _hud.ApplyConfig(_config);
+        RefreshFlyoutIfVisible();
+    }
+
+    private void SetThemeMode(string themeMode)
+    {
+        _config.ThemeMode = themeMode;
+        _configService.Save(_config);
+
+        string lang = LocalizationService.ResolveLanguage(_config.Language);
+        if (_config.ShowTaskbarPill && _latestSnapshot is not null)
+        {
+            _pill.UpdateTelemetry(_latestSnapshot, _history.GetSamples(), _config.PillPlacement, lang, _config.ThemeMode);
+        }
+        RefreshFlyoutIfVisible();
+    }
+
+    private void CycleLanguage()
+    {
+        _config.Language = _config.Language switch
+        {
+            "Auto" => "fr",
+            "fr" => "en",
+            _ => "Auto"
+        };
+        _configService.Save(_config);
+        RefreshTrayMenuLocalization();
+        RefreshFlyoutIfVisible();
+    }
+
+    private void SetTrayIconStyle(string style)
+    {
+        _config.TrayIconStyle = style;
+        _configService.Save(_config);
+        if (_latestSnapshot is not null)
+        {
+            UpdateTrayIcon(_latestSnapshot);
+        }
+        RefreshFlyoutIfVisible();
     }
 
     private void ToggleAutoStart()
@@ -418,10 +561,7 @@ public partial class App : System.Windows.Application
         if (AutoStartService.SetEnabled(target))
         {
             _autoStartEnabled = AutoStartService.IsEnabled();
-            if (_flyout.IsVisible && _latestSnapshot is not null)
-            {
-                _flyout.UpdateView(_latestSnapshot, _history.GetSamples(), _config, _powerPlans, _autoStartEnabled);
-            }
+            RefreshFlyoutIfVisible();
         }
     }
 
@@ -431,11 +571,7 @@ public partial class App : System.Windows.Application
         _config.PollIntervalMs = clamped;
         _configService.Save(_config);
         _pollTimer.Interval = TimeSpan.FromMilliseconds(clamped);
-
-        if (_flyout.IsVisible && _latestSnapshot is not null)
-        {
-            _flyout.UpdateView(_latestSnapshot, _history.GetSamples(), _config, _powerPlans, _autoStartEnabled);
-        }
+        RefreshFlyoutIfVisible();
     }
 
     private void TogglePowerPlan()
@@ -467,29 +603,26 @@ public partial class App : System.Windows.Application
         {
             _powerPlans = _powerPlanService.GetPlans();
             _lastPowerPlanRefreshUtc = DateTime.UtcNow;
-
-            if (_flyout.IsVisible && _latestSnapshot is not null)
-            {
-                _flyout.UpdateView(_latestSnapshot, _history.GetSamples(), _config, _powerPlans, _autoStartEnabled);
-            }
+            RefreshFlyoutIfVisible();
         }
     }
 
     private void AdjustAlertThreshold(int delta)
     {
         _config.CriticalThresholdC = Math.Clamp(_config.CriticalThresholdC + delta, 70f, 98f);
-        _alertMenuItem.Text = $"Alertes actives (≥ {_config.CriticalThresholdC:0}°C)";
+        RefreshTrayMenuLocalization();
         _configService.Save(_config);
-
-        if (_flyout.IsVisible && _latestSnapshot is not null)
-        {
-            _flyout.UpdateView(_latestSnapshot, _history.GetSamples(), _config, _powerPlans, _autoStartEnabled);
-        }
+        RefreshFlyoutIfVisible();
     }
 
     private void ResetSessionStats()
     {
         _history.ResetStats();
+        RefreshFlyoutIfVisible();
+    }
+
+    private void RefreshFlyoutIfVisible()
+    {
         if (_flyout.IsVisible && _latestSnapshot is not null)
         {
             _flyout.UpdateView(_latestSnapshot, _history.GetSamples(), _config, _powerPlans, _autoStartEnabled);
@@ -514,6 +647,14 @@ public partial class App : System.Windows.Application
     {
         _pollTimer?.Stop();
 
+        if (_hotkeySource is not null)
+        {
+            NativeMethods.UnregisterHotKey(_hotkeySource.Handle, HotkeyFlyoutId);
+            NativeMethods.UnregisterHotKey(_hotkeySource.Handle, HotkeyHudId);
+            _hotkeySource.Dispose();
+            _hotkeySource = null;
+        }
+
         if (_notifyIcon is not null)
         {
             _notifyIcon.Visible = false;
@@ -524,6 +665,7 @@ public partial class App : System.Windows.Application
         _currentTrayIcon?.Dispose();
         _currentTrayIcon = null;
 
+        _hud?.Close();
         _pill?.Close();
         _flyout?.Close();
         _thermalProvider?.Dispose();

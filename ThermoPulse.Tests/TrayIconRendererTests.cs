@@ -7,16 +7,19 @@ namespace ThermoPulse.Tests;
 public sealed class TrayIconRendererTests
 {
     [Theory]
-    [InlineData(16, 68f, ThermalZone.Warm, true)]
-    [InlineData(24, 102f, ThermalZone.Critical, true)]
-    [InlineData(32, null, ThermalZone.Unknown, false)]
+    [InlineData(16, 68f, ThermalZone.Warm, true, "Badge")]
+    [InlineData(24, 102f, ThermalZone.Critical, true, "Badge")]
+    [InlineData(32, null, ThermalZone.Unknown, false, "Badge")]
+    [InlineData(16, 74f, ThermalZone.Warm, true, "Minimal")]
+    [InlineData(32, 91f, ThermalZone.Critical, false, "Minimal")]
     public void RenderBitmap_ProducesExactSizeWithVisiblePixels(
         int size,
         float? tempC,
         ThermalZone zone,
-        bool isDark)
+        bool isDark,
+        string style)
     {
-        using Bitmap bmp = TrayIconRenderer.RenderBitmap(tempC, zone, isDark, size);
+        using Bitmap bmp = TrayIconRenderer.RenderBitmap(tempC, zone, isDark, size, style);
 
         Assert.Equal(size, bmp.Width);
         Assert.Equal(size, bmp.Height);
@@ -33,7 +36,8 @@ public sealed class TrayIconRendererTests
             }
         }
 
-        Assert.True(opaquePixels > size * size / 2);
+        int minExpectedPixels = style == "Minimal" ? size : size * size / 2;
+        Assert.True(opaquePixels > minExpectedPixels);
     }
 
     [Fact]

@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: HyMathew.ThermoPulse
+PackageVersion: 1.1.0
+PackageLocale: en-US
+Publisher: HyMathew
+PublisherUrl: https://github.com/HyMathew
+PackageName: ThermoPulse
+PackageUrl: https://github.com/HyMathew/ThermoPulse
+License: MIT
+LicenseUrl: https://github.com/HyMathew/ThermoPulse/blob/main/LICENSE
+ShortDescription: Lightweight Windows 11 taskbar CPU, GPU & NVMe temperature monitor powered by PawnIO.
+Tags:
+  - cpu
+  - temperature
+  - monitor
+  - taskbar
+  - hardware
+  - windows11
+  - pawnio
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

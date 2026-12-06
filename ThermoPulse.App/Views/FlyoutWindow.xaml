@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:ThermoPulse.App.Controls"
         Title="ThermoPulse"
-        Width="424"
+        Width="432"
         SizeToContent="Height"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -49,7 +49,7 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="#94A3B8"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Padding" Value="10,5"/>
             <Setter Property="FontSize" Value="11.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
@@ -74,15 +74,15 @@
         </Style>
     </Window.Resources>
 
-        <Border CornerRadius="16"
-                x:Name="RootCard"
-                Background="#EB0B0F17"
+    <Border x:Name="RootCard"
+            CornerRadius="16"
+            Background="#EB0B0F17"
             BorderThickness="1"
             Padding="18,16">
         <Border.BorderBrush>
             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                <GradientStop Color="#3AFFFFFF" Offset="0"/>
-                <GradientStop Color="#14FFFFFF" Offset="1"/>
+                <GradientStop x:Name="RootBorderTop" Color="#3AFFFFFF" Offset="0"/>
+                <GradientStop x:Name="RootBorderBottom" Color="#14FFFFFF" Offset="1"/>
             </LinearGradientBrush>
         </Border.BorderBrush>
 
@@ -96,7 +96,8 @@
 
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="ThermoPulse"
+                        <TextBlock x:Name="BrandTitleText"
+                                   Text="ThermoPulse"
                                    FontFamily="Segoe UI Variable Display, Segoe UI"
                                    FontWeight="SemiBold"
                                    FontSize="15.5"
@@ -129,7 +130,8 @@
                             Padding="9,4"
                             Margin="0,0,6,0"
                             Click="OnPinClicked"/>
-                    <Button Style="{StaticResource GhostBtn}"
+                    <Button x:Name="CloseButton"
+                            Style="{StaticResource GhostBtn}"
                             Content="✕"
                             Padding="8,4"
                             Click="OnCloseClicked"/>
@@ -137,12 +139,13 @@
             </Grid>
 
             <!-- Segmented Tab Bar -->
-            <Border Background="#111827"
+            <Border x:Name="TabBarBorder"
+                    Background="#111827"
                     BorderBrush="#1AFFFFFF"
                     BorderThickness="1"
                     CornerRadius="9"
                     Padding="3"
-                    Margin="0,0,0,14">
+                    Margin="0,0,0,12">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -163,7 +166,7 @@
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="10,8"
-                    Margin="0,0,0,12">
+                    Margin="0,0,0,10">
                 <TextBlock x:Name="DiagnosticText"
                            Text=""
                            TextWrapping="Wrap"
@@ -174,14 +177,13 @@
             <!-- TAB 1: OVERVIEW -->
             <StackPanel x:Name="OverviewPanel">
                 <!-- Hero Precision Gauge + Typographic KPI Grid -->
-                <Grid Margin="0,0,0,14">
+                <Grid Margin="0,0,0,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="144"/>
                         <ColumnDefinition Width="14"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- Arc Gauge -->
                     <Grid Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <controls:ThermalArcGauge x:Name="HeroArcGauge"/>
                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,8,0,0">
@@ -202,14 +204,14 @@
                                            Margin="1,3,0,0"/>
                             </StackPanel>
                             <TextBlock x:Name="TjMaxText"
-                                       Text="TjMax --°"
+                                       Text="ΔTjMax --°"
                                        FontSize="10.5"
                                        HorizontalAlignment="Center"
                                        Foreground="#7C8BA1"/>
                         </StackPanel>
                     </Grid>
 
-                    <!-- Clean Hairline 3x2 Telemetry Grid -->
+                    <!-- Hairline 3x2 Telemetry Grid -->
                     <Grid Grid.Column="2" VerticalAlignment="Center">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -222,46 +224,85 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,4,10">
-                            <TextBlock Text="MIN" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
+                        <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,4,9">
+                            <TextBlock x:Name="KpiMinLabel" Text="MIN" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
                             <TextBlock x:Name="MinTempText" Text="--°" FontSize="15" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="#38BDF8" Margin="0,2,0,0"/>
                         </StackPanel>
-                        <StackPanel Grid.Row="0" Grid.Column="1" Margin="4,0,4,10">
-                            <TextBlock Text="MOY" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
+                        <StackPanel Grid.Row="0" Grid.Column="1" Margin="4,0,4,9">
+                            <TextBlock x:Name="KpiAvgLabel" Text="MOY" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
                             <TextBlock x:Name="AvgTempText" Text="--°" FontSize="15" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="#E2E8F0" Margin="0,2,0,0"/>
                         </StackPanel>
-                        <StackPanel Grid.Row="0" Grid.Column="2" Margin="4,0,0,10">
-                            <TextBlock Text="MAX" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
+                        <StackPanel Grid.Row="0" Grid.Column="2" Margin="4,0,0,9">
+                            <TextBlock x:Name="KpiMaxLabel" Text="MAX" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
                             <TextBlock x:Name="MaxTempText" Text="--°" FontSize="15" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="#FB7185" Margin="0,2,0,0"/>
                         </StackPanel>
 
-                        <Border Grid.Row="1" Grid.ColumnSpan="3" Background="#16FFFFFF" Height="1"/>
+                        <Border x:Name="KpiDivider" Grid.Row="1" Grid.ColumnSpan="3" Background="#16FFFFFF" Height="1"/>
 
-                        <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,10,4,0">
-                            <TextBlock Text="PUISS." FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
+                        <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,9,4,0">
+                            <TextBlock x:Name="KpiPowerLabel" Text="PUISS." FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
                             <TextBlock x:Name="PowerValueText" Text="-- W" FontSize="14.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="#F8FAFC" Margin="0,2,0,0"/>
                         </StackPanel>
-                        <StackPanel Grid.Row="2" Grid.Column="1" Margin="4,10,4,0">
-                            <TextBlock Text="CHARGE" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
+                        <StackPanel Grid.Row="2" Grid.Column="1" Margin="4,9,4,0">
+                            <TextBlock x:Name="KpiLoadLabel" Text="CHARGE" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
                             <TextBlock x:Name="LoadValueText" Text="--%" FontSize="14.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="#F8FAFC" Margin="0,2,0,0"/>
                         </StackPanel>
-                        <StackPanel Grid.Row="2" Grid.Column="2" Margin="4,10,0,0">
-                            <TextBlock Text="PICS" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
+                        <StackPanel Grid.Row="2" Grid.Column="2" Margin="4,9,0,0">
+                            <TextBlock x:Name="KpiSpikesLabel" Text="PICS" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
                             <TextBlock x:Name="SpikeCountText" Text="0" FontSize="14.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="#FBBF24" Margin="0,2,0,0"/>
                         </StackPanel>
                     </Grid>
                 </Grid>
 
+                <!-- Secondary Sensors (GPU & NVMe SSD - visible only when present) -->
+                <Grid x:Name="SecondarySensorsGrid" Visibility="Collapsed" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border x:Name="GpuChip" Grid.Column="0" Background="#111827" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="9" Padding="10,6" Visibility="Collapsed">
+                        <Grid>
+                            <TextBlock x:Name="GpuChipLabel" Text="GPU" FontSize="10.5" FontWeight="SemiBold" Foreground="#7C8BA1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,36,0"/>
+                            <TextBlock x:Name="GpuChipValue" Text="--°" HorizontalAlignment="Right" FontSize="12.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="#38BDF8" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+                    <Border x:Name="SsdChip" Grid.Column="2" Background="#111827" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="9" Padding="10,6" Visibility="Collapsed">
+                        <Grid>
+                            <TextBlock x:Name="SsdChipLabel" Text="NVMe SSD" FontSize="10.5" FontWeight="SemiBold" Foreground="#7C8BA1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,36,0"/>
+                            <TextBlock x:Name="SsdChipValue" Text="--°" HorizontalAlignment="Right" FontSize="12.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="#10B981" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- Actionable 1-line Thermal Diagnostic -->
+                <Border x:Name="AdvisorBanner"
+                        Background="#1810B981"
+                        BorderBrush="#3310B981"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="10,6"
+                        Margin="0,0,0,10">
+                    <TextBlock x:Name="AdvisorText"
+                               Text="Refroidissement sain"
+                               FontSize="11"
+                               Foreground="#A7F3D0"
+                               TextTrimming="CharacterEllipsis"/>
+                </Border>
+
                 <!-- Interactive Thermal History Chart -->
-                <Border Background="#111827"
+                <Border x:Name="ChartCard"
+                        Background="#111827"
                         BorderBrush="#1AFFFFFF"
                         BorderThickness="1"
                         CornerRadius="12"
                         Padding="12,10"
-                        Margin="0,0,0,12">
+                        Margin="0,0,0,10">
                     <StackPanel>
                         <Grid Margin="0,0,0,6">
-                            <TextBlock Text="COURBE THERMIQUE (5 MIN)"
+                            <TextBlock x:Name="ChartTitleText"
+                                       Text="COURBE THERMIQUE (5 MIN)"
                                        FontSize="10"
                                        FontWeight="SemiBold"
                                        Foreground="#7C8BA1"/>
@@ -274,15 +315,15 @@
                         </Grid>
 
                         <Canvas x:Name="SparklineCanvas"
-                                Width="360"
-                                Height="76"
+                                Width="368"
+                                Height="72"
                                 Background="Transparent"
                                 ClipToBounds="True"
                                 MouseMove="OnChartMouseMove"
                                 MouseLeave="OnChartMouseLeave">
-                            <Line x:Name="HotThresholdLine" X1="0" X2="360" Y1="24" Y2="24"
+                            <Line x:Name="HotThresholdLine" X1="0" X2="368" Y1="24" Y2="24"
                                   Stroke="#38F97316" StrokeThickness="1" StrokeDashArray="4 3"/>
-                            <Line x:Name="CriticalThresholdLine" X1="0" X2="360" Y1="12" Y2="12"
+                            <Line x:Name="CriticalThresholdLine" X1="0" X2="368" Y1="12" Y2="12"
                                   Stroke="#44EF4444" StrokeThickness="1" StrokeDashArray="3 3"/>
                             <TextBlock x:Name="HotThresholdLabel" Text="80°" FontSize="9" Foreground="#9A3412" Canvas.Left="2" Canvas.Top="12"/>
                             <Polygon x:Name="SparklineFill">
@@ -298,7 +339,7 @@
                                       StrokeThickness="2"
                                       StrokeLineJoin="Round"/>
                             <Line x:Name="HoverCrosshair"
-                                  X1="0" X2="0" Y1="0" Y2="76"
+                                  X1="0" X2="0" Y1="0" Y2="72"
                                   Stroke="#55FFFFFF"
                                   StrokeThickness="1"
                                   Visibility="Collapsed"/>
@@ -312,20 +353,22 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Top CPU Processes (Borderless Clean List) -->
+                <!-- Top CPU Processes -->
                 <Grid Margin="0,0,0,10">
                     <StackPanel>
-                        <TextBlock Text="PROCESSUS LES PLUS ACTIFS"
+                        <TextBlock x:Name="ProcsTitleText"
+                                   Text="PROCESSUS LES PLUS ACTIFS"
                                    FontSize="10"
                                    FontWeight="SemiBold"
                                    Foreground="#7C8BA1"
-                                   Margin="0,0,0,6"/>
+                                   Margin="0,0,0,5"/>
                         <ItemsControl x:Name="TopProcessesList">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid Margin="0,3"
+                                    <Grid Margin="0,2.5"
                                           Background="Transparent"
                                           Tag="{Binding}"
+                                          Cursor="Hand"
                                           MouseRightButtonUp="OnProcessRightClick">
                                         <Grid.ToolTip>
                                             <ToolTip Background="#111827" Foreground="#E2E8F0" BorderBrush="#334155">
@@ -334,7 +377,7 @@
                                                     <Run Text=" · PID "/>
                                                     <Run Text="{Binding Pid, Mode=OneWay}"/>
                                                     <Run Text=" · "/>
-                                                    <Run Text="{Binding WorkingSetMb, Mode=OneWay, StringFormat={}{0:0} Mo}"/>
+                                                    <Run Text="{Binding WorkingSetMb, Mode=OneWay, StringFormat={}{0:0} MB}"/>
                                                 </TextBlock>
                                             </ToolTip>
                                         </Grid.ToolTip>
@@ -372,7 +415,8 @@
                 </Grid>
 
                 <!-- Power Mode Quick Action Bar -->
-                <Border Background="#111827"
+                <Border x:Name="PowerCard"
+                        Background="#111827"
                         BorderBrush="#1AFFFFFF"
                         BorderThickness="1"
                         CornerRadius="10"
@@ -383,7 +427,7 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="MODE D'ALIMENTATION WINDOWS" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
+                            <TextBlock x:Name="PowerTitleText" Text="MODE D'ALIMENTATION WINDOWS" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
                             <TextBlock x:Name="ActivePowerPlanText" Text="Utilisation normale" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0" Margin="0,1,0,0"/>
                         </StackPanel>
                         <Button x:Name="PowerPlanToggleButton"
@@ -395,9 +439,9 @@
                 </Border>
             </StackPanel>
 
-            <!-- TAB 2: 14-CORE MATRIX -->
+            <!-- TAB 2: CORE MATRIX -->
             <StackPanel x:Name="CoresPanel" Visibility="Collapsed">
-                <Grid Margin="0,0,0,10">
+                <Grid Margin="0,0,0,8">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock x:Name="PCoreHeaderText" Text="P-CORES" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8"/>
                         <TextBlock x:Name="PCoreSummaryText" Text="" FontSize="10.5" Foreground="#38BDF8" Margin="8,0,0,0"/>
@@ -405,7 +449,7 @@
                     <TextBlock x:Name="CoreClockSummaryText" Text="-- GHz" HorizontalAlignment="Right" FontSize="10.5" Typography.NumeralAlignment="Tabular" Foreground="#7C8BA1"/>
                 </Grid>
 
-                <ItemsControl x:Name="PCoreMatrix" Margin="0,0,0,14">
+                <ItemsControl x:Name="PCoreMatrix" Margin="0,0,0,12">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <UniformGrid Columns="3"/>
@@ -413,7 +457,7 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Background="#111827"
+                            <Border Background="{Binding CardBrush}"
                                     BorderBrush="{Binding BorderBrush}"
                                     BorderThickness="1"
                                     CornerRadius="9"
@@ -445,7 +489,7 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="#111827"
+                                <Border Background="{Binding CardBrush}"
                                         BorderBrush="{Binding BorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="9"
@@ -468,73 +512,145 @@
 
             <!-- TAB 3: SETTINGS -->
             <StackPanel x:Name="SettingsPanel" Visibility="Collapsed">
-                <!-- Pill visibility & placement -->
-                <Border Background="#111827" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+                <!-- Taskbar Pill & HUD -->
+                <Border x:Name="SettingsCard1" Background="#111827" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8">
                     <StackPanel>
-                        <Grid Margin="0,0,0,10">
-                            <StackPanel>
-                                <TextBlock Text="Pilule barre des tâches" FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC"/>
-                                <TextBlock Text="Affiche la température + sparkline sur la barre" FontSize="10.5" Foreground="#7C8BA1"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                <TextBlock x:Name="SetPillTitle" Text="Pilule barre des tâches" FontSize="12" FontWeight="SemiBold" Foreground="#F8FAFC"/>
+                                <TextBlock x:Name="SetPillDesc" Text="Température et sparkline sur la barre" FontSize="10" Foreground="#7C8BA1" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <Button x:Name="PillToggleButton" HorizontalAlignment="Right" Style="{StaticResource GhostBtn}" Content="Activée" Click="OnTogglePillClicked"/>
+                            <Button x:Name="PillToggleButton" Grid.Column="1" Style="{StaticResource GhostBtn}" Content="Activée" Click="OnTogglePillClicked"/>
                         </Grid>
-                        <Grid Margin="0,0,0,10">
-                            <TextBlock Text="Emplacement" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="SetPlacementLabel" Grid.Column="0" Text="Emplacement" FontSize="11.5" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
                                 <Button x:Name="PlaceNearTrayBtn" Style="{StaticResource GhostBtn}" Content="Près horloge" Margin="0,0,6,0" Click="OnPlaceNearTrayClicked"/>
                                 <Button x:Name="PlaceLeftBtn" Style="{StaticResource GhostBtn}" Content="Gauche" Click="OnPlaceLeftClicked"/>
                             </StackPanel>
                         </Grid>
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Lancement au démarrage (Admin)" FontSize="12" Foreground="#CBD5E1"/>
-                                <TextBlock Text="Tâche planifiée sans popup UAC" FontSize="10" Foreground="#64748B"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                <TextBlock x:Name="SetHudTitle" Text="Mini-HUD plein écran (Ctrl+Alt+H)" FontSize="12" FontWeight="SemiBold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="SetHudDesc" Text="Overlay flottant pour jeux et plein écran" FontSize="10" Foreground="#7C8BA1" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <Button x:Name="AutoStartButton" HorizontalAlignment="Right" Style="{StaticResource GhostBtn}" Content="Désactivé" Click="OnToggleAutoStartClicked"/>
+                            <Button x:Name="HudToggleButton" Grid.Column="1" Style="{StaticResource GhostBtn}" Content="Désactivé" Click="OnToggleHudClicked"/>
+                        </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="SetHudLockLabel" Grid.Column="0" Text="Verrouiller clics (Click-Through)" FontSize="11.5" Foreground="#CBD5E1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                            <Button x:Name="HudLockButton" Grid.Column="1" Style="{StaticResource GhostBtn}" Content="Verrouillé" Click="OnToggleHudLockClicked"/>
                         </Grid>
                     </StackPanel>
                 </Border>
 
-                <!-- Thresholds & Poll Rate -->
-                <Border Background="#111827" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+                <!-- Appearance, Language, Tray Style -->
+                <Border x:Name="SettingsCard2" Background="#111827" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8">
                     <StackPanel>
-                        <Grid Margin="0,0,0,10">
-                            <StackPanel>
-                                <TextBlock Text="Seuil d'alerte critique" FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC"/>
-                                <TextBlock Text="Notification Windows au-delà de ce seuil" FontSize="10.5" Foreground="#7C8BA1"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <Button Style="{StaticResource GhostBtn}" Content="−" Padding="9,4" Click="OnDecreaseAlertClicked"/>
-                                <TextBlock x:Name="AlertThresholdText" Text="88°C" FontSize="13" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="#F8FAFC" VerticalAlignment="Center" Margin="10,0"/>
-                                <Button Style="{StaticResource GhostBtn}" Content="+" Padding="9,4" Click="OnIncreaseAlertClicked"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="SetAppearanceLabel" Grid.Column="0" Text="Apparence &amp; Langue" FontSize="11.5" Foreground="#CBD5E1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button x:Name="ThemeDarkBtn" Style="{StaticResource GhostBtn}" Content="Sombre" Padding="7,4" Margin="0,0,4,0" Click="OnThemeDarkClicked"/>
+                                <Button x:Name="ThemeLightBtn" Style="{StaticResource GhostBtn}" Content="Clair" Padding="7,4" Margin="0,0,4,0" Click="OnThemeLightClicked"/>
+                                <Button x:Name="ThemeAutoBtn" Style="{StaticResource GhostBtn}" Content="Auto" Padding="7,4" Margin="0,0,6,0" Click="OnThemeAutoClicked"/>
+                                <Button x:Name="LangBtn" Style="{StaticResource GhostBtn}" Content="FR" Padding="7,4" Click="OnCycleLanguageClicked"/>
                             </StackPanel>
                         </Grid>
                         <Grid>
-                            <TextBlock Text="Rafraîchissement" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                <Button x:Name="Poll500Btn" Style="{StaticResource GhostBtn}" Content="0.5s" Margin="0,0,6,0" Click="OnPoll500Clicked"/>
-                                <Button x:Name="Poll1000Btn" Style="{StaticResource GhostBtn}" Content="1s" Margin="0,0,6,0" Click="OnPoll1000Clicked"/>
-                                <Button x:Name="Poll2000Btn" Style="{StaticResource GhostBtn}" Content="2s" Click="OnPoll2000Clicked"/>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="SetTrayStyleLabel" Grid.Column="0" Text="Icône Tray" FontSize="11.5" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button x:Name="TrayBadgeBtn" Style="{StaticResource GhostBtn}" Content="Badge" Padding="8,4" Margin="0,0,6,0" Click="OnTrayBadgeClicked"/>
+                                <Button x:Name="TrayMinimalBtn" Style="{StaticResource GhostBtn}" Content="Minimal" Padding="8,4" Click="OnTrayMinimalClicked"/>
                             </StackPanel>
                         </Grid>
                     </StackPanel>
                 </Border>
 
-                <!-- Actions -->
+                <!-- Alerts, Poll Rate & AutoStart -->
+                <Border x:Name="SettingsCard3" Background="#111827" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                <TextBlock x:Name="SetAlertTitle" Text="Seuil d'alerte critique" FontSize="12" FontWeight="SemiBold" Foreground="#F8FAFC"/>
+                                <TextBlock x:Name="SetAlertDesc" Text="Notification Windows au-delà de ce seuil" FontSize="10" Foreground="#7C8BA1" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource GhostBtn}" Content="−" Padding="8,4" Click="OnDecreaseAlertClicked"/>
+                                <TextBlock x:Name="AlertThresholdText" Text="88°C" FontSize="13" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="#F8FAFC" VerticalAlignment="Center" Margin="9,0"/>
+                                <Button Style="{StaticResource GhostBtn}" Content="+" Padding="8,4" Click="OnIncreaseAlertClicked"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="SetPollRateLabel" Grid.Column="0" Text="Rafraîchissement" FontSize="11.5" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button x:Name="Poll500Btn" Style="{StaticResource GhostBtn}" Content="0.5s" Padding="8,4" Margin="0,0,4,0" Click="OnPoll500Clicked"/>
+                                <Button x:Name="Poll1000Btn" Style="{StaticResource GhostBtn}" Content="1s" Padding="8,4" Margin="0,0,4,0" Click="OnPoll1000Clicked"/>
+                                <Button x:Name="Poll2000Btn" Style="{StaticResource GhostBtn}" Content="2s" Padding="8,4" Click="OnPoll2000Clicked"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                <TextBlock x:Name="SetAutoStartTitle" Text="Lancement au démarrage (Admin)" FontSize="11.5" Foreground="#CBD5E1" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="SetAutoStartDesc" Text="Tâche planifiée sans popup UAC" FontSize="10" Foreground="#64748B" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <Button x:Name="AutoStartButton" Grid.Column="1" Style="{StaticResource GhostBtn}" Content="Désactivé" Click="OnToggleAutoStartClicked"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Footer Actions -->
                 <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="6"/>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="6"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="6"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <Button Grid.Column="0" Style="{StaticResource GhostBtn}" Content="Logs CSV" Click="OnOpenLogsClicked"/>
-                    <Button Grid.Column="2" Style="{StaticResource GhostBtn}" Content="RAZ Stats" Click="OnResetStatsClicked"/>
-                    <Button Grid.Column="4" Style="{StaticResource GhostBtn}" Content="Quitter" Foreground="#FCA5A5" Click="OnQuitClicked"/>
+                    <Button x:Name="LogsBtn" Grid.Column="0" Style="{StaticResource GhostBtn}" Content="Logs CSV" Padding="6,5" Click="OnOpenLogsClicked"/>
+                    <Button x:Name="ResetBtn" Grid.Column="2" Style="{StaticResource GhostBtn}" Content="RAZ Stats" Padding="6,5" Click="OnResetStatsClicked"/>
+                    <Button x:Name="UpdateBtn" Grid.Column="4" Style="{StaticResource GhostBtn}" Content="Mises à jour" Padding="6,5" Click="OnCheckUpdatesClicked"/>
+                    <Button x:Name="QuitBtn" Grid.Column="6" Style="{StaticResource GhostBtn}" Content="Quitter" Padding="6,5" Foreground="#FCA5A5" Click="OnQuitClicked"/>
                 </Grid>
 
-                <TextBlock Text="ThermoPulse v1.0.0 · PawnIO"
+                <TextBlock Text="ThermoPulse v1.1.0 · PawnIO · Ctrl+Alt+T"
                            FontSize="10"
                            Foreground="#475569"
                            HorizontalAlignment="Center"/>

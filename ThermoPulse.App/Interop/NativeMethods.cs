@@ -10,8 +10,14 @@ internal static class NativeMethods
     public const int SM_CYSMICON = 50;
 
     public const int GWL_EXSTYLE = -20;
+    public const int WS_EX_TRANSPARENT = 0x00000020;
     public const int WS_EX_TOOLWINDOW = 0x00000080;
     public const int WS_EX_NOACTIVATE = 0x08000000;
+
+    public const int WM_HOTKEY = 0x0312;
+    public const uint MOD_ALT = 0x0001;
+    public const uint MOD_CONTROL = 0x0002;
+    public const uint MOD_NOREPEAT = 0x4000;
 
     public const uint GW_OWNER = 4;
 
@@ -122,6 +128,12 @@ internal static class NativeMethods
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern uint RegisterWindowMessage(string lpString);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
     [DllImport("dwmapi.dll")]
     public static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
 
@@ -175,14 +187,14 @@ internal static class NativeMethods
         return false;
     }
 
-    public static void ApplyWindows11Acrylic(IntPtr hwnd)
+    public static void ApplyWindows11Acrylic(IntPtr hwnd, bool isDark = true)
     {
         if (hwnd == IntPtr.Zero)
         {
             return;
         }
 
-        int darkMode = 1;
+        int darkMode = isDark ? 1 : 0;
         DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref darkMode, sizeof(int));
 
         int cornerPref = DWMWCP_ROUND;
@@ -190,6 +202,25 @@ internal static class NativeMethods
 
         int backdrop = DWMSBT_TRANSIENTWINDOW;
         DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
+    }
+
+    public static void SetClickThrough(IntPtr hwnd, bool clickThrough)
+    {
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        int exStyle = GetWindowLong(hwnd, GWL_EXSTYLE);
+        if (clickThrough)
+        {
+            exStyle |= WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+        }
+        else
+        {
+            exStyle = (exStyle | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) & ~WS_EX_TRANSPARENT;
+        }
+        SetWindowLong(hwnd, GWL_EXSTYLE, exStyle);
     }
 
     public static void ConfigureTaskbarOverlay(IntPtr hwnd)
