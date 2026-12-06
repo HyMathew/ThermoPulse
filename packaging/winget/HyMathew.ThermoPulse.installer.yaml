@@ -10,6 +10,6 @@ Dependencies:
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/HyMathew/ThermoPulse/releases/download/v1.3.0/ThermoPulse-v1.3.0-win-x64.exe
-    InstallerSha256: REPLACE_WITH_RELEASE_SHA256
+    InstallerSha256: 901439AB31225BFEADCD1C73CDAECCE53A17267309B0A0BF5E9C529F63915995
 ManifestType: installer
 ManifestVersion: 1.6.0

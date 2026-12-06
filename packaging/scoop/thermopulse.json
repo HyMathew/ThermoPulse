@@ -6,7 +6,7 @@
     "architecture": {
         "64bit": {
             "url": "https://github.com/HyMathew/ThermoPulse/releases/download/v1.3.0/ThermoPulse-v1.3.0-win-x64.exe",
-            "hash": "REPLACE_WITH_RELEASE_SHA256"
+            "hash": "901439ab31225bfeadcd1c73cdaecce53a17267309b0a0bf5e9c529f63915995"
         }
     },
     "bin": [
