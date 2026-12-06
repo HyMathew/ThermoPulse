@@ -67,6 +67,11 @@ public partial class FlyoutWindow : Window
     public event EventHandler<int>? PollIntervalRequested;
     public event EventHandler? TogglePowerPlanRequested;
     public event EventHandler<int>? SetCpuCapRequested;
+    public event EventHandler? ToggleAutoGuardRequested;
+    public event EventHandler<string>? ApplyIconPresetRequested;
+    public event EventHandler? ToggleMetricsServerRequested;
+    public event EventHandler? OpenMetricsRequested;
+    public event EventHandler? ExportBundleRequested;
     public event EventHandler? ResetStatsRequested;
     public event EventHandler? OpenLogsRequested;
     public event EventHandler? ExportReportRequested;
@@ -157,7 +162,7 @@ public partial class FlyoutWindow : Window
 
         TopProcessesList.ItemsSource = snapshot.TopProcesses.Take(4).ToList();
 
-        UpdatePowerPlanBar(powerPlans, maxCpuPercent, palette);
+        UpdatePowerPlanBar(powerPlans, maxCpuPercent, config.AutoTurboGuardEnabled, palette);
         UpdateCoreMatrix(snapshot, config, palette);
         UpdateIconsTab(snapshot, config, palette);
         UpdateSettingsTab(config, autoStartEnabled, palette);
@@ -259,7 +264,7 @@ public partial class FlyoutWindow : Window
         foreach (TextBlock tb in new[]
         {
             IconsStyleLabel, IconsColorLabel, IconsTypoLabel, IconsDensityLabel, IconsCustomFileTitle,
-            SetPlacementLabel, SetHudLockLabel, SetAppearanceLabel, SetTrayStyleLabel, SetPollRateLabel, SetAutoStartTitle
+            SetPlacementLabel, SetHudLockLabel, SetAppearanceLabel, SetTrayStyleLabel, SetPollRateLabel, SetAutoStartTitle, SetMetricsTitle
         })
         {
             tb.Foreground = secBrush;
@@ -310,6 +315,7 @@ public partial class FlyoutWindow : Window
         Cap100Btn.Content = LocalizationService.Get("Power.Turbo", _currentLang);
         Cap99Btn.Content = LocalizationService.Get("Power.NoTurbo", _currentLang);
         Cap80Btn.Content = LocalizationService.Get("Power.Eco", _currentLang);
+        AutoGuardBtn.Content = LocalizationService.Get("Power.AutoGuard", _currentLang);
 
         SetPillTitle.Text = LocalizationService.Get("Settings.PillTitle", _currentLang);
         SetPillDesc.Text = LocalizationService.Get("Settings.PillDesc", _currentLang);
@@ -328,6 +334,10 @@ public partial class FlyoutWindow : Window
 
         IconsPreviewTitle.Text = LocalizationService.Get("Icons.PreviewTitle", _currentLang);
         ResetIconStudioBtn.Content = LocalizationService.Get("Icons.ResetStudio", _currentLang);
+        PresetObsidianBtn.Content = LocalizationService.Get("Icons.PresetObsidian", _currentLang);
+        PresetCyanBtn.Content = LocalizationService.Get("Icons.PresetCyan", _currentLang);
+        PresetFlameBtn.Content = LocalizationService.Get("Icons.PresetFlame", _currentLang);
+        PresetThermoBtn.Content = LocalizationService.Get("Icons.PresetThermo", _currentLang);
         IconsStyleLabel.Text = LocalizationService.Get("Icons.StyleTitle", _currentLang);
         StyleBadgeBtn.Content = LocalizationService.Get("Settings.TrayBadge", _currentLang);
         StyleMinimalBtn.Content = LocalizationService.Get("Settings.TrayMinimal", _currentLang);
@@ -354,9 +364,13 @@ public partial class FlyoutWindow : Window
         SetPollRateLabel.Text = LocalizationService.Get("Settings.PollRate", _currentLang);
         SetAutoStartTitle.Text = LocalizationService.Get("Settings.AutoStartTitle", _currentLang);
         SetAutoStartDesc.Text = LocalizationService.Get("Settings.AutoStartDesc", _currentLang);
+        SetMetricsTitle.Text = LocalizationService.Get("Settings.MetricsTitle", _currentLang);
+        SetMetricsDesc.Text = LocalizationService.Get("Settings.MetricsDesc", _currentLang);
+        MetricsOpenBtn.Content = LocalizationService.Get("Settings.MetricsOpen", _currentLang);
 
         LogsBtn.Content = LocalizationService.Get("Btn.Logs", _currentLang);
         ReportBtn.Content = LocalizationService.Get("Btn.ReportHtml", _currentLang);
+        BundleBtn.Content = LocalizationService.Get("Btn.BundleZip", _currentLang);
         ResetBtn.Content = LocalizationService.Get("Btn.Reset", _currentLang);
         QuitBtn.Content = LocalizationService.Get("Btn.Quit", _currentLang);
         LangBtn.Content = config.Language.Equals("Auto", StringComparison.OrdinalIgnoreCase)
@@ -413,7 +427,7 @@ public partial class FlyoutWindow : Window
         AdvisorBanner.BorderBrush = new SolidColorBrush(WpfColor.FromArgb(65, accentColor.R, accentColor.G, accentColor.B));
     }
 
-    private void UpdatePowerPlanBar(IReadOnlyList<PowerPlanInfo> plans, int? maxCpuPercent, ThemePalette palette)
+    private void UpdatePowerPlanBar(IReadOnlyList<PowerPlanInfo> plans, int? maxCpuPercent, bool autoGuardEnabled, ThemePalette palette)
     {
         PowerPlanInfo? active = plans.FirstOrDefault(p => p.IsActive);
         ActivePowerPlanText.Text = active?.Name ?? "Windows";
@@ -421,6 +435,7 @@ public partial class FlyoutWindow : Window
         SetActiveChip(Cap100Btn, maxCpuPercent == 100, palette);
         SetActiveChip(Cap99Btn, maxCpuPercent == 99, palette);
         SetActiveChip(Cap80Btn, maxCpuPercent is <= 85, palette);
+        SetActiveChip(AutoGuardBtn, autoGuardEnabled, palette);
 
         if (plans.Count < 2)
         {
@@ -587,6 +602,10 @@ public partial class FlyoutWindow : Window
 
         AutoStartButton.Content = LocalizationService.Get(autoStartEnabled ? "Btn.Enabled" : "Btn.Disabled", _currentLang);
         SetActiveChip(AutoStartButton, autoStartEnabled, palette);
+
+        MetricsToggleBtn.Content = LocalizationService.Get(config.MetricsServerEnabled ? "Btn.Enabled" : "Btn.Disabled", _currentLang);
+        SetActiveChip(MetricsToggleBtn, config.MetricsServerEnabled, palette);
+        MetricsOpenBtn.IsEnabled = config.MetricsServerEnabled;
 
         AlertThresholdText.Text = $"{config.CriticalThresholdC:0}°C";
 
@@ -828,7 +847,7 @@ public partial class FlyoutWindow : Window
         UpdateBtn.IsEnabled = false;
         UpdateBtn.Content = LocalizationService.Get("Btn.CheckingUpdates", _currentLang);
 
-        UpdateCheckResult result = await UpdateCheckerService.CheckForUpdatesAsync("1.3.0");
+        UpdateCheckResult result = await UpdateCheckerService.CheckForUpdatesAsync("1.4.0");
         UpdateBtn.IsEnabled = true;
 
         if (!string.IsNullOrEmpty(result.ErrorMessage))
@@ -939,6 +958,14 @@ public partial class FlyoutWindow : Window
 
     private void OnClearCustomIconClicked(object sender, RoutedEventArgs e) => CustomAppIconRequested?.Invoke(this, null);
     private void OnResetIconStudioClicked(object sender, RoutedEventArgs e) => ResetIconStudioRequested?.Invoke(this, EventArgs.Empty);
+    private void OnPresetObsidianClicked(object sender, RoutedEventArgs e) => ApplyIconPresetRequested?.Invoke(this, "Obsidian");
+    private void OnPresetCyanClicked(object sender, RoutedEventArgs e) => ApplyIconPresetRequested?.Invoke(this, "Cyan");
+    private void OnPresetFlameClicked(object sender, RoutedEventArgs e) => ApplyIconPresetRequested?.Invoke(this, "Flame");
+    private void OnPresetThermoClicked(object sender, RoutedEventArgs e) => ApplyIconPresetRequested?.Invoke(this, "Thermo");
+    private void OnToggleAutoGuardClicked(object sender, RoutedEventArgs e) => ToggleAutoGuardRequested?.Invoke(this, EventArgs.Empty);
+    private void OnToggleMetricsServerClicked(object sender, RoutedEventArgs e) => ToggleMetricsServerRequested?.Invoke(this, EventArgs.Empty);
+    private void OnOpenMetricsClicked(object sender, RoutedEventArgs e) => OpenMetricsRequested?.Invoke(this, EventArgs.Empty);
+    private void OnExportBundleClicked(object sender, RoutedEventArgs e) => ExportBundleRequested?.Invoke(this, EventArgs.Empty);
     private void OnDecreaseAlertClicked(object sender, RoutedEventArgs e) => AdjustThresholdRequested?.Invoke(this, -2);
     private void OnIncreaseAlertClicked(object sender, RoutedEventArgs e) => AdjustThresholdRequested?.Invoke(this, 2);
     private void OnPoll500Clicked(object sender, RoutedEventArgs e) => PollIntervalRequested?.Invoke(this, 500);

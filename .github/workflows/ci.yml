@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     runs-on: windows-latest
@@ -22,6 +25,9 @@ jobs:
       - name: Restore
         run: dotnet restore ThermoPulse.slnx
 
+      - name: Check vulnerable NuGet dependencies
+        run: dotnet list ThermoPulse.slnx package --vulnerable --include-transitive
+
       - name: Verify formatting
         run: dotnet format ThermoPulse.slnx --verify-no-changes --no-restore
 
@@ -36,7 +42,7 @@ jobs:
         with:
           reports: './TestResults/**/coverage.cobertura.xml'
           targetdir: './CoverageReport'
-          reporttypes: 'HtmlInline_AzurePipelines_Dark;Badges'
+          reporttypes: 'HtmlInline_AzurePipelines_Dark;Badges;MarkdownSummaryGithub'
           title: 'ThermoPulse Test Coverage'
 
       - name: Upload coverage artifact
@@ -49,15 +55,8 @@ jobs:
       - name: Summarize coverage
         shell: pwsh
         run: |
-          $covFile = Get-ChildItem ./TestResults -Recurse -Filter "coverage.cobertura.xml" | Select-Object -First 1
-          if ($covFile) {
-            [xml]$xml = Get-Content $covFile.FullName
-            $corePkg = $xml.coverage.packages.package | Where-Object { $_.name -eq "ThermoPulse.Core" }
-            $appPkg = $xml.coverage.packages.package | Where-Object { $_.name -eq "ThermoPulse" }
-            $coreLine = if ($corePkg) { [math]::Round([double]$corePkg.'line-rate' * 100, 1) } else { 0 }
-            $appLine = if ($appPkg) { [math]::Round([double]$appPkg.'line-rate' * 100, 1) } else { 0 }
-            $allLine = [math]::Round([double]$xml.coverage.'line-rate' * 100, 1)
-            Add-Content $env:GITHUB_STEP_SUMMARY "### Test Coverage`n- **ThermoPulse.Core**: $coreLine% lines`n- **ThermoPulse.App**: $appLine% lines`n- **Solution total**: $allLine% lines"
+          if (Test-Path ./CoverageReport/SummaryGithub.md) {
+            Get-Content ./CoverageReport/SummaryGithub.md | Add-Content $env:GITHUB_STEP_SUMMARY
           }
 
       - name: Smoke-test single-file publish
@@ -70,3 +69,17 @@ jobs:
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:EnableCompressionInSingleFile=true `
             -o ./dist-smoke
+
+      - name: Generate CycloneDX SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: ./dist-smoke
+          format: cyclonedx-json
+          output-file: ./thermopulse-sbom.cdx.json
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: ./thermopulse-sbom.cdx.json
+          retention-days: 14

@@ -32,6 +32,8 @@ public partial class App : System.Windows.Application
     private SpikeLogger _spikeLogger = null!;
     private PowerPlanService _powerPlanService = null!;
     private IThermalProvider _thermalProvider = null!;
+    private AutoThermalGuard _thermalGuard = null!;
+    private MetricsHttpServer _metricsServer = null!;
 
     private FlyoutWindow _flyout = null!;
     private TaskbarPillWindow _pill = null!;
@@ -61,6 +63,19 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
+        if (e.Args.Length >= 1 && (e.Args[0] == "--version" || e.Args[0] == "-v"))
+        {
+            Console.WriteLine("ThermoPulse 1.4.0");
+            Environment.Exit(0);
+            return;
+        }
+
+        if (e.Args.Length >= 1 && e.Args[0] == "--json")
+        {
+            RunJsonStdoutAndExit();
+            return;
+        }
+
         if (e.Args.Length >= 2 && e.Args[0] == "--probe")
         {
             RunProbeAndExit(e.Args[1]);
@@ -87,6 +102,12 @@ public partial class App : System.Windows.Application
         _spikeLogger = new SpikeLogger();
         _powerPlanService = new PowerPlanService();
         _thermalProvider = new LibreHardwareThermalProvider();
+        _thermalGuard = new AutoThermalGuard();
+        _metricsServer = new MetricsHttpServer();
+        if (_config.MetricsServerEnabled)
+        {
+            _metricsServer.Start(_config.MetricsServerPort);
+        }
         _powerPlans = _powerPlanService.GetPlans();
         _maxCpuPercent = _powerPlanService.GetMaxProcessorStatePercent();
         _lastPowerPlanRefreshUtc = DateTime.UtcNow;
@@ -105,6 +126,28 @@ public partial class App : System.Windows.Application
         _pollTimer.Start();
 
         _ = PollOnceAsync();
+    }
+
+    private static void RunJsonStdoutAndExit()
+    {
+        try
+        {
+            var cfg = new ThermoPulseConfig();
+            var hist = new ThermalHistoryBuffer(10);
+            var proc = new ProcessCpuSampler();
+            using var provider = new LibreHardwareThermalProvider();
+            proc.SampleTopProcesses(5);
+            Thread.Sleep(250);
+            ThermalSnapshot snap = provider.CaptureSnapshot(cfg, hist, proc);
+            string json = System.Text.Json.JsonSerializer.Serialize(
+                snap,
+                new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            Console.WriteLine(json);
+        }
+        finally
+        {
+            Environment.Exit(0);
+        }
     }
 
     private static void RunProbeAndExit(string outputPath)
@@ -170,11 +213,80 @@ public partial class App : System.Windows.Application
             hud.Close();
 
             ExportTrayStylesPng(System.IO.Path.Combine(outputDir, "tray-styles.png"));
+            ExportSocialPreviewPng(outputDir);
         }
         finally
         {
             Environment.Exit(0);
         }
+    }
+
+    private static void ExportSocialPreviewPng(string outputDir)
+    {
+        string overviewPath = System.IO.Path.Combine(outputDir, "flyout-overview.png");
+        string iconsPath = System.IO.Path.Combine(outputDir, "flyout-icons.png");
+        string pillPath = System.IO.Path.Combine(outputDir, "taskbar-pill.png");
+        string trayPath = System.IO.Path.Combine(outputDir, "tray-styles.png");
+        string appIconPath = System.IO.Path.Combine(outputDir, "icon.png");
+
+        using var canvas = new Bitmap(1280, 640, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using Graphics g = Graphics.FromImage(canvas);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        g.Clear(Color.FromArgb(255, 11, 15, 23));
+
+        if (System.IO.File.Exists(appIconPath))
+        {
+            using var iconImg = new Bitmap(appIconPath);
+            g.DrawImage(iconImg, 64, 72, 72, 72);
+        }
+
+        using var titleFont = new Font("Segoe UI", 44, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
+        using var subFont = new Font("Segoe UI", 20, System.Drawing.FontStyle.Regular, GraphicsUnit.Pixel);
+        using var metaFont = new Font("Consolas", 14, System.Drawing.FontStyle.Regular, GraphicsUnit.Pixel);
+        using var whiteBrush = new SolidBrush(Color.FromArgb(255, 248, 250, 252));
+        using var mutedBrush = new SolidBrush(Color.FromArgb(255, 148, 163, 184));
+        using var subtleBrush = new SolidBrush(Color.FromArgb(255, 100, 116, 139));
+
+        g.DrawString("ThermoPulse", titleFont, whiteBrush, 152, 76);
+        g.DrawString("Windows 11 CPU, GPU & NVMe thermal\nmonitor in the taskbar · Powered by PawnIO", subFont, mutedBrush, 64, 174);
+
+        if (System.IO.File.Exists(pillPath))
+        {
+            using var pillImg = new Bitmap(pillPath);
+            int targetW = 240;
+            int targetH = (int)Math.Round(targetW * (double)pillImg.Height / pillImg.Width);
+            g.DrawImage(pillImg, 64, 272, targetW, targetH);
+        }
+
+        if (System.IO.File.Exists(trayPath))
+        {
+            using var trayImg = new Bitmap(trayPath);
+            int targetW = 360;
+            int targetH = (int)Math.Round(targetW * (double)trayImg.Height / trayImg.Width);
+            g.DrawImage(trayImg, 64, 348, targetW, targetH);
+        }
+
+        g.DrawString("C# / .NET 10 · Auto-Guard · Prometheus · MIT", metaFont, subtleBrush, 64, 562);
+
+        if (System.IO.File.Exists(iconsPath))
+        {
+            using var iconsImg = new Bitmap(iconsPath);
+            int h = 470;
+            int w = (int)Math.Round(h * (double)iconsImg.Width / iconsImg.Height);
+            g.DrawImage(iconsImg, 932, 96, w, h);
+        }
+
+        if (System.IO.File.Exists(overviewPath))
+        {
+            using var overviewImg = new Bitmap(overviewPath);
+            int h = 528;
+            int w = (int)Math.Round(h * (double)overviewImg.Width / overviewImg.Height);
+            g.DrawImage(overviewImg, 578, 56, w, h);
+        }
+
+        canvas.Save(System.IO.Path.Combine(outputDir, "social-preview.png"), System.Drawing.Imaging.ImageFormat.Png);
     }
 
     private static void ExportTrayStylesPng(string filePath)
@@ -233,6 +345,11 @@ public partial class App : System.Windows.Application
         _flyout.PollIntervalRequested += (_, ms) => SetPollInterval(ms);
         _flyout.TogglePowerPlanRequested += (_, _) => TogglePowerPlan();
         _flyout.SetCpuCapRequested += (_, pct) => SetMaxCpuPercent(pct);
+        _flyout.ToggleAutoGuardRequested += (_, _) => ToggleAutoGuard();
+        _flyout.ApplyIconPresetRequested += (_, preset) => ApplyIconPreset(preset);
+        _flyout.ToggleMetricsServerRequested += (_, _) => ToggleMetricsServer();
+        _flyout.OpenMetricsRequested += (_, _) => OpenMetricsEndpoint();
+        _flyout.ExportBundleRequested += (_, _) => ExportDiagnosticsBundle();
         _flyout.ResetStatsRequested += (_, _) => ResetSessionStats();
         _flyout.OpenLogsRequested += (_, _) => OpenLogsFolder();
         _flyout.ExportReportRequested += (_, _) => ExportAndOpenHtmlReport();
@@ -407,6 +524,15 @@ public partial class App : System.Windows.Application
                 _maxCpuPercent = await Task.Run(() => _powerPlanService.GetMaxProcessorStatePercent());
                 _lastPowerPlanRefreshUtc = DateTime.UtcNow;
             }
+
+            ThermalGuardDecision guardDecision = _thermalGuard.Evaluate(snapshot, _config);
+            if (guardDecision.Changed && guardDecision.RecommendedMaxCpuPercent is int targetCap)
+            {
+                await Task.Run(() => _powerPlanService.SetMaxProcessorStatePercent(targetCap));
+                _maxCpuPercent = await Task.Run(() => _powerPlanService.GetMaxProcessorStatePercent());
+            }
+
+            _metricsServer.UpdateState(snapshot, _maxCpuPercent, _thermalGuard.CurrentState != GuardState.Idle);
 
             if (!_initialTrimDone)
             {
@@ -831,6 +957,103 @@ public partial class App : System.Windows.Application
         });
     }
 
+    private void ToggleAutoGuard()
+    {
+        _config.AutoTurboGuardEnabled = !_config.AutoTurboGuardEnabled;
+        if (!_config.AutoTurboGuardEnabled)
+        {
+            _thermalGuard.Reset();
+        }
+        _configService.Save(_config);
+        RefreshFlyoutIfVisible();
+    }
+
+    private void ApplyIconPreset(string preset)
+    {
+        switch (preset)
+        {
+            case "Obsidian":
+                _config.TrayIconStyle = "Badge";
+                _config.TrayColorMode = "Auto";
+                _config.TrayFontFamily = "Segoe UI";
+                _config.TrayShowDegree = false;
+                _config.TrayShowAccentBar = true;
+                break;
+            case "Cyan":
+                _config.TrayIconStyle = "Arc";
+                _config.TrayColorMode = "Custom";
+                _config.TrayCustomHexColor = "#38BDF8";
+                _config.TrayFontFamily = "Consolas";
+                _config.TrayShowDegree = true;
+                _config.TrayShowAccentBar = true;
+                break;
+            case "Flame":
+                _config.TrayIconStyle = "Pill";
+                _config.TrayColorMode = "Custom";
+                _config.TrayCustomHexColor = "#FB7185";
+                _config.TrayFontFamily = "Segoe UI";
+                _config.TrayShowDegree = true;
+                _config.TrayShowAccentBar = true;
+                break;
+            case "Thermo":
+                _config.TrayIconStyle = "Thermometer";
+                _config.TrayColorMode = "Auto";
+                _config.TrayFontFamily = "Impact";
+                _config.TrayShowDegree = false;
+                _config.TrayShowAccentBar = true;
+                break;
+        }
+        ApplyIconStudioChanges();
+    }
+
+    private void ToggleMetricsServer()
+    {
+        _config.MetricsServerEnabled = !_config.MetricsServerEnabled;
+        if (_config.MetricsServerEnabled)
+        {
+            _metricsServer.Start(_config.MetricsServerPort);
+            _metricsServer.UpdateState(_latestSnapshot, _maxCpuPercent, _thermalGuard.CurrentState != GuardState.Idle);
+        }
+        else
+        {
+            _metricsServer.Stop();
+        }
+        _configService.Save(_config);
+        RefreshFlyoutIfVisible();
+    }
+
+    private void OpenMetricsEndpoint()
+    {
+        int port = _metricsServer.IsRunning ? _metricsServer.BoundPort : _config.MetricsServerPort;
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = $"http://127.0.0.1:{port}/metrics",
+            UseShellExecute = true
+        });
+    }
+
+    private void ExportDiagnosticsBundle()
+    {
+        if (_latestSnapshot is null)
+        {
+            return;
+        }
+
+        string zipPath = DiagnosticsBundleExporter.ExportBundle(
+            _latestSnapshot,
+            _history.GetSamples(),
+            _config,
+            DateTime.UtcNow - _sessionStartUtc,
+            _spikeLogger.LogDirectory);
+
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = "explorer.exe",
+            Arguments = $"/select,\"{zipPath}\"",
+            UseShellExecute = true
+        });
+    }
+
     private void AdjustAlertThreshold(int delta)
     {
         _config.CriticalThresholdC = Math.Clamp(_config.CriticalThresholdC + delta, 70f, 98f);
@@ -892,6 +1115,7 @@ public partial class App : System.Windows.Application
         _hud?.Close();
         _pill?.Close();
         _flyout?.Close();
+        _metricsServer?.Dispose();
         _thermalProvider?.Dispose();
         _singleInstanceMutex?.Dispose();
 
@@ -900,6 +1124,7 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _metricsServer?.Dispose();
         _thermalProvider?.Dispose();
         base.OnExit(e);
     }

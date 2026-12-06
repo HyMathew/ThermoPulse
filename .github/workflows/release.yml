@@ -60,10 +60,20 @@ jobs:
 
           $zipName = "ThermoPulse-$tag-win-x64-portable.zip"
           Compress-Archive -Path "./dist/portable/*" -DestinationPath "./dist/$zipName" -Force
-          Remove-Item "./dist/portable" -Recurse -Force
 
           $zipHash = (Get-FileHash "./dist/$zipName" -Algorithm SHA256).Hash.ToLowerInvariant()
           "$zipHash  $zipName" | Out-File -Encoding ascii "./dist/$zipName.sha256"
+
+      - name: Generate Release SBOM (CycloneDX)
+        uses: anchore/sbom-action@v0
+        with:
+          path: ./dist/portable
+          format: cyclonedx-json
+          output-file: ./dist/ThermoPulse-${{ github.ref_name }}.cdx.json
+
+      - name: Remove staging portable directory
+        shell: pwsh
+        run: Remove-Item "./dist/portable" -Recurse -Force
 
       - name: Attest build provenance (SLSA)
         uses: actions/attest@v4
@@ -71,6 +81,7 @@ jobs:
           subject-path: |
             ./dist/ThermoPulse-*.exe
             ./dist/ThermoPulse-*.zip
+            ./dist/ThermoPulse-*.cdx.json
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
@@ -80,3 +91,4 @@ jobs:
             ./dist/ThermoPulse-*.exe
             ./dist/ThermoPulse-*.zip
             ./dist/ThermoPulse-*.sha256
+            ./dist/ThermoPulse-*.cdx.json

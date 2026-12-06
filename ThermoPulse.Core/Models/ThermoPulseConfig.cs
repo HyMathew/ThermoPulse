@@ -31,4 +31,8 @@ public sealed class ThermoPulseConfig
     public double HudLeft { get; set; } = 24.0;
     public double HudTop { get; set; } = 24.0;
     public bool HotkeysEnabled { get; set; } = true;
+
+    public bool AutoTurboGuardEnabled { get; set; } = false;
+    public bool MetricsServerEnabled { get; set; } = false;
+    public int MetricsServerPort { get; set; } = 9182;
 }

@@ -1,0 +1,38 @@
+name: Dependency Security Audit
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit-dependencies:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore solution
+        run: dotnet restore ThermoPulse.slnx
+
+      - name: Scan for vulnerable NuGet packages
+        shell: pwsh
+        run: |
+          $output = dotnet list ThermoPulse.slnx package --vulnerable --include-transitive | Out-String
+          Write-Host $output
+          Add-Content $env:GITHUB_STEP_SUMMARY "### NuGet Vulnerability Audit`n``````text`n$output`n``````"
+
+      - name: Check deprecated packages
+        shell: pwsh
+        run: |
+          $deprecated = dotnet list ThermoPulse.slnx package --deprecated --include-transitive | Out-String
+          Write-Host $deprecated
+          Add-Content $env:GITHUB_STEP_SUMMARY "### Deprecated Packages`n``````text`n$deprecated`n``````"

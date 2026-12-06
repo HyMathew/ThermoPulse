@@ -215,11 +215,12 @@
         <img src="./assets/icon.png" alt="ThermoPulse icon" />
         <div>
           <h1>ThermoPulse</h1>
-          <span>v1.3.0 · Windows 11 · PawnIO</span>
+          <span>v1.4.0 · Windows 11 · PawnIO</span>
         </div>
       </div>
       <nav>
         <a href="#simulator">Icon Studio</a>
+        <a href="#telemetry">Prometheus &amp; Guard</a>
         <a href="#screenshots">Screenshots</a>
         <a href="#install">Install</a>
         <a href="./coverage/">Coverage Report</a>
@@ -236,7 +237,7 @@
           <code>99%</code> No-Turbo toggle, and lets you customize all 5 tray icon styles directly in the flyout.
         </p>
         <div class="actions">
-          <a class="btn primary" href="https://github.com/HyMathew/ThermoPulse/releases/latest">Download v1.3.0 (.exe)</a>
+          <a class="btn primary" href="https://github.com/HyMathew/ThermoPulse/releases/latest">Download v1.4.0 (.exe)</a>
           <a class="btn" href="./coverage/">Test Coverage</a>
           <a class="btn" href="https://github.com/HyMathew/ThermoPulse">Source Code</a>
         </div>
@@ -312,6 +313,30 @@
       </div>
     </section>
 
+    <div class="section-title" id="telemetry">Auto-Turbo Guard &amp; Loopback Exporter (:9182)</div>
+    <section class="panel simulator">
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong style="font-size:0.9rem;">Hysteresis State Machine</strong>
+          <button class="chip active" id="burstBtn">Simulate Build Spike</button>
+        </div>
+        <canvas id="guardCanvas" width="460" height="190" style="width:100%;height:auto;border-radius:8px;background:#070a10;border:1px solid var(--border);"></canvas>
+        <p style="font-size:0.8rem;color:var(--muted);margin:8px 0 0;">
+          Engages <code>99%</code> No-Turbo after 5 ticks &ge; 80&deg;C (<code>80%</code> Eco &ge; 88&deg;C), and restores <code>100%</code> only after 15 ticks &le; 55&deg;C.
+        </p>
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <div class="chip-row">
+            <button class="chip active" id="tabPromBtn">GET /metrics</button>
+            <button class="chip" id="tabJsonBtn">GET /api/v1/snapshot</button>
+          </div>
+          <span style="font-family:var(--mono);font-size:0.75rem;color:var(--subtle);">127.0.0.1:9182</span>
+        </div>
+        <pre id="telemetryPre" style="height:210px;overflow:auto;font-size:0.75rem;"></pre>
+      </div>
+    </section>
+
     <div class="section-title" id="screenshots">Interface</div>
     <section class="gallery">
       <figure>
@@ -336,8 +361,9 @@
     <section class="panel" style="display:grid;gap:12px;">
       <pre>winget install namazso.PawnIO
 winget install HyMathew.ThermoPulse
-# or verify portable exe provenance:
-gh attestation verify .\ThermoPulse-v1.3.0-win-x64.exe --owner HyMathew</pre>
+# or CLI JSON telemetry &amp; SLSA provenance check:
+.\ThermoPulse.exe --json
+gh attestation verify .\ThermoPulse-v1.4.0-win-x64.exe --owner HyMathew</pre>
     </section>
 
     <footer>
@@ -544,7 +570,107 @@ gh attestation verify .\ThermoPulse-v1.3.0-win-x64.exe --owner HyMathew</pre>
       renderAll();
     });
 
+    let telemetryMode = 'prom';
+    const trace = Array.from({ length: 40 }, (_, i) => 52 + Math.round(Math.sin(i * 0.25) * 4));
+    let burstStep = -1;
+
+    function updateTelemetryCode() {
+      const cap = state.temp >= 88 ? 80 : state.temp >= 80 ? 99 : 100;
+      const pre = document.getElementById('telemetryPre');
+      if (telemetryMode === 'prom') {
+        pre.textContent = [
+          '# HELP thermopulse_up Active hardware snapshot',
+          '# TYPE thermopulse_up gauge',
+          'thermopulse_up 1',
+          '# TYPE thermopulse_cpu_package_celsius gauge',
+          `thermopulse_cpu_package_celsius ${state.temp}`,
+          'thermopulse_cpu_package_watts ' + (state.temp >= 80 ? '47.8' : '24.2'),
+          'thermopulse_gpu_celsius 54',
+          'thermopulse_nvme_celsius 40',
+          `thermopulse_max_processor_state_percent ${cap}`,
+          `thermopulse_cpu_core_celsius{core="P-Core #0",kind="P"} ${state.temp}`
+        ].join('\n');
+      } else {
+        pre.textContent = JSON.stringify({
+          status: 'ok',
+          autoTurboGuardActive: cap < 100,
+          maxProcessorStatePercent: cap,
+          snapshot: {
+            cpuName: '12th Gen Intel Core i7-12700H',
+            packageTempC: state.temp,
+            packagePowerWatts: state.temp >= 80 ? 47.8 : 24.2,
+            gpuTempC: 54,
+            storageTempC: 40
+          }
+        }, null, 2);
+      }
+    }
+
+    function drawGuardChart() {
+      const c = document.getElementById('guardCanvas');
+      const ctx = c.getContext('2d');
+      const w = c.width, h = c.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const yOf = t => h - 18 - ((Math.max(40, Math.min(100, t)) - 40) / 60) * (h - 36);
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(249, 115, 22, 0.5)';
+      ctx.beginPath(); ctx.moveTo(10, yOf(80)); ctx.lineTo(w - 10, yOf(80)); ctx.stroke();
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.45)';
+      ctx.beginPath(); ctx.moveTo(10, yOf(55)); ctx.lineTo(w - 10, yOf(55)); ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.font = '11px Consolas, monospace';
+      ctx.fillStyle = '#f97316'; ctx.fillText('Hot 80°C (Cap 99%)', 14, yOf(80) - 5);
+      ctx.fillStyle = '#10b981'; ctx.fillText('Restore 55°C (100%)', 14, yOf(55) + 13);
+
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.beginPath();
+      trace.forEach((v, i) => {
+        const x = 10 + (i / (trace.length - 1)) * (w - 20);
+        const y = yOf(v);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    document.getElementById('tabPromBtn').addEventListener('click', e => {
+      telemetryMode = 'prom';
+      e.target.classList.add('active');
+      document.getElementById('tabJsonBtn').classList.remove('active');
+      updateTelemetryCode();
+    });
+
+    document.getElementById('tabJsonBtn').addEventListener('click', e => {
+      telemetryMode = 'json';
+      e.target.classList.add('active');
+      document.getElementById('tabPromBtn').classList.remove('active');
+      updateTelemetryCode();
+    });
+
+    document.getElementById('burstBtn').addEventListener('click', () => { burstStep = 0; });
+
+    setInterval(() => {
+      if (burstStep >= 0) {
+        const next = burstStep < 8 ? 84 + (burstStep % 3) * 2 : burstStep < 22 ? 61 - (burstStep - 8) * 0.6 : 51;
+        trace.shift();
+        trace.push(next);
+        state.temp = Math.round(next);
+        document.getElementById('tempSlider').value = String(state.temp);
+        burstStep++;
+        if (burstStep > 28) burstStep = -1;
+        renderAll();
+        updateTelemetryCode();
+      }
+      drawGuardChart();
+    }, 180);
+
+    document.getElementById('tempSlider').addEventListener('input', () => updateTelemetryCode());
+
     renderAll();
+    updateTelemetryCode();
+    drawGuardChart();
   </script>
 </body>
 </html>

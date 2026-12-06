@@ -2,6 +2,15 @@
 
 All notable changes to ThermoPulse are documented in this file.
 
+## [1.4.0] - 2026-12-06
+
+### Added
+- **Auto-Turbo Guard (`AutoThermalGuard`)**: opt-in closed-loop thermal controller with hysteresis (`5` hot ticks -> `99%` No Turbo, `3` critical ticks -> `80%` Eco, `15` cool ticks below `Warm - 5°C` -> `100%` Turbo).
+- **Loopback Metrics Server (`MetricsHttpServer`)**: zero-dependency `TcpListener` on `127.0.0.1:9182` serving OpenMetrics `/metrics`, JSON `/api/v1/snapshot`, and `/healthz`.
+- **Diagnostics ZIP Bundle (`DiagnosticsBundleExporter`)**: packages sanitized config, JSON snapshot, HTML thermal report, and latest CSV spike log into `%LocalAppData%\ThermoPulse\exports\`.
+- **Icon Studio Quick Presets** (`Obsidian`, `Cyan Arc`, `Flame`, `Thermo`) and CLI `--json` / `--version` flags plus automated `1280×640` `social-preview.png` generation.
+- **DevSecOps CI/CD & Tests**: expanded to `81` tests (`79.6%` Core line coverage), added CycloneDX SBOM generation (`anchore/sbom-action`), NuGet vulnerability checks (`dotnet list package --vulnerable`), weekly `security-audit.yml`, and interactive `/metrics` + hysteresis simulators on GitHub Pages.
+
 ## [1.3.0] - 2026-12-06
 
 ### Added

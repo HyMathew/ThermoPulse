@@ -30,7 +30,9 @@ public sealed class WpfUiRenderingTests
                     TrayColorMode = "Custom",
                     TrayCustomHexColor = "#38BDF8",
                     TrayShowDegree = true,
-                    PillDensity = "Detailed"
+                    PillDensity = "Detailed",
+                    AutoTurboGuardEnabled = true,
+                    MetricsServerEnabled = true
                 };
 
                 var plans = new PowerPlanInfo[]

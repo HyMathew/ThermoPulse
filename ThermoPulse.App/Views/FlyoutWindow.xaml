@@ -444,14 +444,17 @@
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="5"/>
+                                <ColumnDefinition Width="4"/>
                                 <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="5"/>
+                                <ColumnDefinition Width="4"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="4"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <Button x:Name="Cap100Btn" Grid.Column="0" Style="{StaticResource GhostBtn}" Padding="6,4" FontSize="10.5" Content="Turbo" Click="OnCap100Clicked"/>
-                            <Button x:Name="Cap99Btn" Grid.Column="2" Style="{StaticResource GhostBtn}" Padding="6,4" FontSize="10.5" Content="99% Sans Turbo" Click="OnCap99Clicked"/>
-                            <Button x:Name="Cap80Btn" Grid.Column="4" Style="{StaticResource GhostBtn}" Padding="6,4" FontSize="10.5" Content="80% Éco" Click="OnCap80Clicked"/>
+                            <Button x:Name="Cap100Btn" Grid.Column="0" Style="{StaticResource GhostBtn}" Padding="4,4" FontSize="10" Content="Turbo" Click="OnCap100Clicked"/>
+                            <Button x:Name="Cap99Btn" Grid.Column="2" Style="{StaticResource GhostBtn}" Padding="4,4" FontSize="10" Content="99% Sans Turbo" Click="OnCap99Clicked"/>
+                            <Button x:Name="Cap80Btn" Grid.Column="4" Style="{StaticResource GhostBtn}" Padding="4,4" FontSize="10" Content="80% Éco" Click="OnCap80Clicked"/>
+                            <Button x:Name="AutoGuardBtn" Grid.Column="6" Style="{StaticResource GhostBtn}" Padding="4,4" FontSize="10" Content="Auto-Guard" Click="OnToggleAutoGuardClicked"/>
                         </Grid>
                     </StackPanel>
                 </Border>
@@ -570,6 +573,12 @@
                                 </StackPanel>
                             </Border>
                         </Grid>
+                        <UniformGrid Columns="4" Margin="0,8,0,0">
+                            <Button x:Name="PresetObsidianBtn" Style="{StaticResource GhostBtn}" Content="Obsidian" Padding="4,4" Margin="0,0,4,0" Click="OnPresetObsidianClicked"/>
+                            <Button x:Name="PresetCyanBtn" Style="{StaticResource GhostBtn}" Content="Cyan Arc" Padding="4,4" Margin="0,0,4,0" Click="OnPresetCyanClicked"/>
+                            <Button x:Name="PresetFlameBtn" Style="{StaticResource GhostBtn}" Content="Flame" Padding="4,4" Margin="0,0,4,0" Click="OnPresetFlameClicked"/>
+                            <Button x:Name="PresetThermoBtn" Style="{StaticResource GhostBtn}" Content="Thermo" Padding="4,4" Click="OnPresetThermoClicked"/>
+                        </UniformGrid>
                     </StackPanel>
                 </Border>
 
@@ -782,7 +791,7 @@
                                 <Button x:Name="Poll2000Btn" Style="{StaticResource GhostBtn}" Content="2s" Padding="8,4" Click="OnPoll2000Clicked"/>
                             </StackPanel>
                         </Grid>
-                        <Grid>
+                        <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
@@ -793,6 +802,20 @@
                             </StackPanel>
                             <Button x:Name="AutoStartButton" Grid.Column="1" Style="{StaticResource GhostBtn}" Content="Désactivé" Click="OnToggleAutoStartClicked"/>
                         </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                <TextBlock x:Name="SetMetricsTitle" Text="Télémétrie locale (:9182)" FontSize="11.5" Foreground="#CBD5E1" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="SetMetricsDesc" Text="Expose /metrics Prometheus &amp; JSON sur 127.0.0.1" FontSize="10" Foreground="#64748B" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button x:Name="MetricsToggleBtn" Style="{StaticResource GhostBtn}" Content="Désactivé" Padding="8,4" Margin="0,0,4,0" Click="OnToggleMetricsServerClicked"/>
+                                <Button x:Name="MetricsOpenBtn" Style="{StaticResource GhostBtn}" Content="Ouvrir" Padding="8,4" Click="OnOpenMetricsClicked"/>
+                            </StackPanel>
+                        </Grid>
                     </StackPanel>
                 </Border>
 
@@ -800,14 +823,17 @@
                 <Grid Margin="0,0,0,6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="6"/>
+                        <ColumnDefinition Width="5"/>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="6"/>
+                        <ColumnDefinition Width="5"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="5"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <Button x:Name="LogsBtn" Grid.Column="0" Style="{StaticResource GhostBtn}" Content="Logs CSV" Padding="6,5" Click="OnOpenLogsClicked"/>
-                    <Button x:Name="ReportBtn" Grid.Column="2" Style="{StaticResource GhostBtn}" Content="Rapport HTML" Padding="6,5" Click="OnExportReportClicked"/>
-                    <Button x:Name="ResetBtn" Grid.Column="4" Style="{StaticResource GhostBtn}" Content="RAZ Stats" Padding="6,5" Click="OnResetStatsClicked"/>
+                    <Button x:Name="LogsBtn" Grid.Column="0" Style="{StaticResource GhostBtn}" Content="Logs CSV" Padding="4,5" FontSize="10.5" Click="OnOpenLogsClicked"/>
+                    <Button x:Name="ReportBtn" Grid.Column="2" Style="{StaticResource GhostBtn}" Content="Rapport HTML" Padding="4,5" FontSize="10.5" Click="OnExportReportClicked"/>
+                    <Button x:Name="BundleBtn" Grid.Column="4" Style="{StaticResource GhostBtn}" Content="Bundle .ZIP" Padding="4,5" FontSize="10.5" Click="OnExportBundleClicked"/>
+                    <Button x:Name="ResetBtn" Grid.Column="6" Style="{StaticResource GhostBtn}" Content="RAZ Stats" Padding="4,5" FontSize="10.5" Click="OnResetStatsClicked"/>
                 </Grid>
 
                 <Grid Margin="0,0,0,8">
@@ -820,7 +846,7 @@
                     <Button x:Name="QuitBtn" Grid.Column="2" Style="{StaticResource GhostBtn}" Content="Quitter" Padding="6,5" Foreground="#FCA5A5" Click="OnQuitClicked"/>
                 </Grid>
 
-                <TextBlock Text="ThermoPulse v1.3.0 · PawnIO · Ctrl+Alt+T"
+                <TextBlock Text="ThermoPulse v1.4.0 · PawnIO · Ctrl+Alt+T"
                            FontSize="10"
                            Foreground="#64748B"
                            HorizontalAlignment="Center"/>

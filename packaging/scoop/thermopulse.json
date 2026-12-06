@@ -1,17 +1,17 @@
 {
-    "version": "1.3.0",
+    "version": "1.4.0",
     "description": "Lightweight Windows 11 taskbar CPU, GPU & NVMe thermal monitor powered by PawnIO.",
     "homepage": "https://hymathew.github.io/ThermoPulse/",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/HyMathew/ThermoPulse/releases/download/v1.3.0/ThermoPulse-v1.3.0-win-x64.exe",
+            "url": "https://github.com/HyMathew/ThermoPulse/releases/download/v1.4.0/ThermoPulse-v1.4.0-win-x64.exe",
             "hash": "901439ab31225bfeadcd1c73cdaecce53a17267309b0a0bf5e9c529f63915995"
         }
     },
     "bin": [
         [
-            "ThermoPulse-v1.3.0-win-x64.exe",
+            "ThermoPulse-v1.4.0-win-x64.exe",
             "ThermoPulse"
         ]
     ],
