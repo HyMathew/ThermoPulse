@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+title: ThermoPulse
+message: If you reference or build on ThermoPulse, please use the metadata below.
+type: software
+authors:
+  - alias: HyMathew
+repository-code: https://github.com/HyMathew/ThermoPulse
+url: https://hymathew.github.io/ThermoPulse/
+license: MIT
+version: 1.3.0
+date-released: 2026-12-06
+keywords:
+  - windows-11
+  - cpu-temperature
+  - pawnio
+  - librehardwaremonitor
+  - wpf
+  - hardware-monitoring

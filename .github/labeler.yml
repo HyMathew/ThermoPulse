@@ -1,0 +1,23 @@
+core:
+  - changed-files:
+      - any-glob-to-any-file: ['ThermoPulse.Core/**']
+
+ui:
+  - changed-files:
+      - any-glob-to-any-file: ['ThermoPulse.App/**']
+
+tests:
+  - changed-files:
+      - any-glob-to-any-file: ['ThermoPulse.Tests/**']
+
+ci-cd:
+  - changed-files:
+      - any-glob-to-any-file: ['.github/**']
+
+docs:
+  - changed-files:
+      - any-glob-to-any-file: ['docs/**', 'README.md', 'CHANGELOG.md', 'CONTRIBUTING.md']
+
+packaging:
+  - changed-files:
+      - any-glob-to-any-file: ['packaging/**', 'scripts/**']

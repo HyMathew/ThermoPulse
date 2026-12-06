@@ -3,6 +3,8 @@ using ThermoPulse.Core.Models;
 
 namespace ThermoPulse.Core.Services;
 
+public readonly record struct RawProcessSample(int Pid, string Name, TimeSpan CpuTime, long WorkingSetBytes);
+
 /// <summary>
 /// Samples per-process CPU deltas across polling ticks to identify the hottest workloads.
 /// </summary>
@@ -42,49 +44,80 @@ public sealed class ProcessCpuSampler
         return Math.Clamp(rawPercent, 0.0, 100.0);
     }
 
+    public static IReadOnlyList<ProcessCpuUsage> ComputeTopFromSamples(
+        IDictionary<int, (TimeSpan CpuTime, DateTime TimestampUtc)> previous,
+        IReadOnlyList<RawProcessSample> currentSamples,
+        DateTime nowUtc,
+        int logicalProcessors,
+        int count = 5)
+    {
+        var currentPids = new HashSet<int>();
+        var results = new List<ProcessCpuUsage>();
+
+        foreach (RawProcessSample sample in currentSamples)
+        {
+            if (sample.Pid == 0)
+            {
+                continue;
+            }
+
+            currentPids.Add(sample.Pid);
+
+            if (previous.TryGetValue(sample.Pid, out var prev))
+            {
+                double pct = ComputeCpuPercent(
+                    prev.CpuTime,
+                    prev.TimestampUtc,
+                    sample.CpuTime,
+                    nowUtc,
+                    logicalProcessors);
+
+                if (pct >= 0.1)
+                {
+                    results.Add(new ProcessCpuUsage(
+                        sample.Pid,
+                        sample.Name,
+                        Math.Round(pct, 1),
+                        Math.Round(sample.WorkingSetBytes / (1024.0 * 1024.0), 0)));
+                }
+            }
+
+            previous[sample.Pid] = (sample.CpuTime, nowUtc);
+        }
+
+        foreach (int stalePid in previous.Keys.Where(k => !currentPids.Contains(k)).ToList())
+        {
+            previous.Remove(stalePid);
+        }
+
+        return results
+            .OrderByDescending(p => p.CpuPercent)
+            .ThenByDescending(p => p.WorkingSetMb)
+            .Take(count)
+            .ToList();
+    }
+
     public IReadOnlyList<ProcessCpuUsage> SampleTopProcesses(int count = 5)
     {
         DateTime now = DateTime.UtcNow;
-        var currentPids = new HashSet<int>();
-        var results = new List<ProcessCpuUsage>();
+        var currentSamples = new List<RawProcessSample>();
 
         foreach (Process proc in Process.GetProcesses())
         {
             using (proc)
             {
-                int pid = proc.Id;
-                if (pid == 0)
+                if (proc.Id == 0)
                 {
                     continue;
                 }
 
-                currentPids.Add(pid);
-
                 try
                 {
-                    TimeSpan cpuTime = proc.TotalProcessorTime;
-                    long workingSetBytes = proc.WorkingSet64;
-
-                    if (_previous.TryGetValue(pid, out var prev))
-                    {
-                        double pct = ComputeCpuPercent(
-                            prev.CpuTime,
-                            prev.TimestampUtc,
-                            cpuTime,
-                            now,
-                            _logicalProcessors);
-
-                        if (pct >= 0.1)
-                        {
-                            results.Add(new ProcessCpuUsage(
-                                pid,
-                                proc.ProcessName,
-                                Math.Round(pct, 1),
-                                Math.Round(workingSetBytes / (1024.0 * 1024.0), 0)));
-                        }
-                    }
-
-                    _previous[pid] = (cpuTime, now);
+                    currentSamples.Add(new RawProcessSample(
+                        proc.Id,
+                        proc.ProcessName,
+                        proc.TotalProcessorTime,
+                        proc.WorkingSet64));
                 }
                 catch
                 {
@@ -93,16 +126,7 @@ public sealed class ProcessCpuSampler
             }
         }
 
-        foreach (int stalePid in _previous.Keys.Where(k => !currentPids.Contains(k)).ToList())
-        {
-            _previous.Remove(stalePid);
-        }
-
-        return results
-            .OrderByDescending(p => p.CpuPercent)
-            .ThenByDescending(p => p.WorkingSetMb)
-            .Take(count)
-            .ToList();
+        return ComputeTopFromSamples(_previous, currentSamples, now, _logicalProcessors, count);
     }
 
     public static string? TryGetExecutablePath(int pid)

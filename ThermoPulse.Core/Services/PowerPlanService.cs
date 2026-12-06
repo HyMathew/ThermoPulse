@@ -10,14 +10,51 @@ namespace ThermoPulse.Core.Services;
 /// </summary>
 public sealed record PowerPlanInfo(Guid Guid, string Name, bool IsActive);
 
+public interface ICommandExecutor
+{
+    (int ExitCode, string StdOut) Run(string fileName, string arguments);
+}
+
+internal sealed class ProcessCommandExecutor : ICommandExecutor
+{
+    public (int ExitCode, string StdOut) Run(string fileName, string arguments)
+    {
+        using var proc = Process.Start(new ProcessStartInfo
+        {
+            FileName = fileName,
+            Arguments = arguments,
+            RedirectStandardOutput = true,
+            StandardOutputEncoding = Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage),
+            CreateNoWindow = true,
+            UseShellExecute = false
+        });
+
+        if (proc is null)
+        {
+            return (-1, string.Empty);
+        }
+
+        string stdout = proc.StandardOutput.ReadToEnd();
+        proc.WaitForExit(3000);
+        return (proc.ExitCode, stdout);
+    }
+}
+
 /// <summary>
 /// Queries and switches Windows power plans and processor max throttle caps via powercfg.exe.
 /// </summary>
 public sealed partial class PowerPlanService
 {
+    private readonly ICommandExecutor _executor;
+
     static PowerPlanService()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+    }
+
+    public PowerPlanService(ICommandExecutor? executor = null)
+    {
+        _executor = executor ?? new ProcessCommandExecutor();
     }
 
     [GeneratedRegex(@"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\s*\(([^)]+)\)(\s*\*)?", RegexOptions.Compiled)]
@@ -78,8 +115,8 @@ public sealed partial class PowerPlanService
     {
         try
         {
-            string output = RunPowerCfg("/list");
-            return ParsePowerCfgList(output);
+            var (_, stdout) = _executor.Run("powercfg.exe", "/list");
+            return ParsePowerCfgList(stdout);
         }
         catch
         {
@@ -87,14 +124,14 @@ public sealed partial class PowerPlanService
         }
     }
 
-    public bool SetActivePlan(Guid guid) => RunPowerCfgExitCode($"/setactive {guid:D}") == 0;
+    public bool SetActivePlan(Guid guid) => RunExitCode($"/setactive {guid:D}") == 0;
 
     public int? GetMaxProcessorStatePercent()
     {
         try
         {
-            string output = RunPowerCfg("/q SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX");
-            return ParseThrottleMaxPercent(output);
+            var (_, stdout) = _executor.Run("powercfg.exe", "/q SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX");
+            return ParseThrottleMaxPercent(stdout);
         }
         catch
         {
@@ -105,51 +142,22 @@ public sealed partial class PowerPlanService
     public bool SetMaxProcessorStatePercent(int percent)
     {
         int clamped = Math.Clamp(percent, 50, 100);
-        bool acOk = RunPowerCfgExitCode($"/setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX {clamped}") == 0;
-        bool dcOk = RunPowerCfgExitCode($"/setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX {clamped}") == 0;
-        bool applyOk = RunPowerCfgExitCode("/setactive SCHEME_CURRENT") == 0;
+        bool acOk = RunExitCode($"/setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX {clamped}") == 0;
+        bool dcOk = RunExitCode($"/setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX {clamped}") == 0;
+        bool applyOk = RunExitCode("/setactive SCHEME_CURRENT") == 0;
         return (acOk || dcOk) && applyOk;
     }
 
-    private static int RunPowerCfgExitCode(string args)
+    private int RunExitCode(string args)
     {
         try
         {
-            using var proc = Process.Start(new ProcessStartInfo
-            {
-                FileName = "powercfg.exe",
-                Arguments = args,
-                CreateNoWindow = true,
-                UseShellExecute = false
-            });
-            proc?.WaitForExit(3000);
-            return proc?.ExitCode ?? -1;
+            var (code, _) = _executor.Run("powercfg.exe", args);
+            return code;
         }
         catch
         {
             return -1;
         }
-    }
-
-    private static string RunPowerCfg(string args)
-    {
-        using var proc = Process.Start(new ProcessStartInfo
-        {
-            FileName = "powercfg.exe",
-            Arguments = args,
-            RedirectStandardOutput = true,
-            StandardOutputEncoding = Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage),
-            CreateNoWindow = true,
-            UseShellExecute = false
-        });
-
-        if (proc is null)
-        {
-            return string.Empty;
-        }
-
-        string stdout = proc.StandardOutput.ReadToEnd();
-        proc.WaitForExit(3000);
-        return stdout;
     }
 }

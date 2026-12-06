@@ -7,6 +7,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using ThermoPulse.App.Interop;
+using ThermoPulse.App.Rendering;
 using ThermoPulse.App.Services;
 using ThermoPulse.Core.Models;
 using ThermoPulse.Core.Services;
@@ -19,7 +20,9 @@ namespace ThermoPulse.App.Views;
 
 public partial class TaskbarPillWindow : Window
 {
-    private const int PillDipWidth = 148;
+    private const int CompactPillWidth = 76;
+    private const int StandardPillWidth = 148;
+    private const int DetailedPillWidth = 190;
     private const int PillDipHeight = 30;
 
     private IntPtr _hwnd;
@@ -34,7 +37,9 @@ public partial class TaskbarPillWindow : Window
 
     private bool _userEnabled;
     private string _currentPlacement = "NearTray";
+    private string _currentDensity = "Standard";
     private string _currentLang = "fr";
+    private int _currentDipWidth = StandardPillWidth;
     private bool _isPulsing;
 
     public event EventHandler? PillClicked;
@@ -69,11 +74,20 @@ public partial class TaskbarPillWindow : Window
         Closed += OnWindowClosed;
     }
 
-    public void SetEnabled(bool enabled, string placement, ThermalSnapshot? latestSnapshot, IReadOnlyList<ThermalSample> history, string lang = "fr", string themeMode = "Dark")
+    public void SetEnabled(
+        bool enabled,
+        string placement,
+        ThermalSnapshot? latestSnapshot,
+        IReadOnlyList<ThermalSample> history,
+        string lang = "fr",
+        string themeMode = "Dark",
+        string density = "Standard",
+        TrayIconRenderOptions? iconOptions = null)
     {
         _userEnabled = enabled;
         _currentPlacement = placement;
         _currentLang = lang;
+        ApplyDensityLayout(density);
 
         if (!enabled)
         {
@@ -83,7 +97,7 @@ public partial class TaskbarPillWindow : Window
 
         if (latestSnapshot is not null)
         {
-            ApplyTelemetryVisuals(latestSnapshot, history, themeMode);
+            ApplyTelemetryVisuals(latestSnapshot, history, themeMode, iconOptions);
         }
 
         if (NativeMethods.IsFullscreenAppActive())
@@ -98,10 +112,19 @@ public partial class TaskbarPillWindow : Window
         ShowAtExactTaskbarPosition();
     }
 
-    public void UpdateTelemetry(ThermalSnapshot snapshot, IReadOnlyList<ThermalSample> history, string placement, string lang = "fr", string themeMode = "Dark")
+    public void UpdateTelemetry(
+        ThermalSnapshot snapshot,
+        IReadOnlyList<ThermalSample> history,
+        string placement,
+        string lang = "fr",
+        string themeMode = "Dark",
+        string density = "Standard",
+        TrayIconRenderOptions? iconOptions = null)
     {
         _currentPlacement = placement;
         _currentLang = lang;
+        ApplyDensityLayout(density);
+
         if (!_userEnabled)
         {
             if (IsVisible)
@@ -120,7 +143,7 @@ public partial class TaskbarPillWindow : Window
             return;
         }
 
-        ApplyTelemetryVisuals(snapshot, history, themeMode);
+        ApplyTelemetryVisuals(snapshot, history, themeMode, iconOptions);
 
         if (!IsVisible)
         {
@@ -170,23 +193,79 @@ public partial class TaskbarPillWindow : Window
         BeginAnimation(OpacityProperty, fadeOut);
     }
 
-    private void ApplyTelemetryVisuals(ThermalSnapshot snapshot, IReadOnlyList<ThermalSample> history, string themeMode = "Dark")
+    private void ApplyDensityLayout(string? density)
+    {
+        string resolved = string.Equals(density, "Compact", StringComparison.OrdinalIgnoreCase)
+            ? "Compact"
+            : string.Equals(density, "Detailed", StringComparison.OrdinalIgnoreCase)
+                ? "Detailed"
+                : "Standard";
+
+        _currentDensity = resolved;
+        _currentDipWidth = resolved switch
+        {
+            "Compact" => CompactPillWidth,
+            "Detailed" => DetailedPillWidth,
+            _ => StandardPillWidth
+        };
+
+        Width = _currentDipWidth;
+        PillBorder.Width = _currentDipWidth;
+
+        if (resolved == "Compact")
+        {
+            SparkCol.Width = new GridLength(0);
+            PowerCol.Width = new GridLength(0);
+            MiniSparkCanvas.Visibility = Visibility.Collapsed;
+            PowerText.Visibility = Visibility.Collapsed;
+            LoadText.Visibility = Visibility.Collapsed;
+        }
+        else if (resolved == "Detailed")
+        {
+            SparkCol.Width = new GridLength(32);
+            PowerCol.Width = new GridLength(1, GridUnitType.Star);
+            MiniSparkCanvas.Visibility = Visibility.Visible;
+            PowerText.Visibility = Visibility.Visible;
+            LoadText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SparkCol.Width = new GridLength(32);
+            PowerCol.Width = new GridLength(1, GridUnitType.Star);
+            MiniSparkCanvas.Visibility = Visibility.Visible;
+            PowerText.Visibility = Visibility.Visible;
+            LoadText.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void ApplyTelemetryVisuals(
+        ThermalSnapshot snapshot,
+        IReadOnlyList<ThermalSample> history,
+        string themeMode = "Dark",
+        TrayIconRenderOptions? iconOptions = null)
     {
         ThemePalette palette = ThemeService.GetPalette(themeMode);
         PillBorder.Background = ThemeService.Brush(palette.ShellBg);
         PowerText.Foreground = ThemeService.Brush(palette.TextMuted);
+        LoadText.Foreground = ThemeService.Brush(palette.TextMuted);
+
+        System.Drawing.Color gdiAccent = iconOptions is not null
+            ? TrayIconRenderer.ResolveAccentColor(snapshot.Zone, iconOptions)
+            : System.Drawing.Color.Empty;
 
         ThermalVisualTheme theme = ThermalClassifier.GetVisualTheme(snapshot.Zone, snapshot.IsThrottling);
-        var accent = WpfColor.FromRgb(theme.R, theme.G, theme.B);
+        WpfColor accent = iconOptions is not null && string.Equals(iconOptions.ColorMode, "Custom", StringComparison.OrdinalIgnoreCase)
+            ? WpfColor.FromRgb(gdiAccent.R, gdiAccent.G, gdiAccent.B)
+            : WpfColor.FromRgb(theme.R, theme.G, theme.B);
 
         StatusDot.Fill = new SolidColorBrush(accent);
-        PulseHalo.Fill = new SolidColorBrush(WpfColor.FromArgb(110, theme.R, theme.G, theme.B));
+        PulseHalo.Fill = new SolidColorBrush(WpfColor.FromArgb(110, accent.R, accent.G, accent.B));
         UpdatePulseAnimation(snapshot.Zone == ThermalZone.Critical);
 
         if (snapshot.Zone is ThermalZone.Hot or ThermalZone.Critical)
         {
-            BorderTopStop.Color = WpfColor.FromArgb(120, theme.R, theme.G, theme.B);
-            BorderBottomStop.Color = WpfColor.FromArgb(40, theme.R, theme.G, theme.B);
+            BorderTopStop.Color = WpfColor.FromArgb(120, accent.R, accent.G, accent.B);
+            BorderBottomStop.Color = WpfColor.FromArgb(40, accent.R, accent.G, accent.B);
         }
         else
         {
@@ -214,6 +293,10 @@ public partial class TaskbarPillWindow : Window
         {
             PowerText.Text = "--";
         }
+
+        LoadText.Text = _currentDensity == "Detailed" && snapshot.CpuLoadPercent.HasValue
+            ? $"· {snapshot.CpuLoadPercent.Value:0}%"
+            : string.Empty;
 
         RenderMiniSparkline(history, accent);
     }
@@ -309,7 +392,7 @@ public partial class TaskbarPillWindow : Window
         double dpiX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
         double dpiY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
 
-        int widthPx = (int)Math.Round(PillDipWidth * dpiX);
+        int widthPx = (int)Math.Round(_currentDipWidth * dpiX);
         int heightPx = (int)Math.Round(PillDipHeight * dpiY);
 
         var (xPx, yPx) = PillLayoutCalculator.ComputePosition(

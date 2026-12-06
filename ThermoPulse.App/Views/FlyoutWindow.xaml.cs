@@ -7,6 +7,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ThermoPulse.App.Interop;
+using ThermoPulse.App.Rendering;
 using ThermoPulse.App.Services;
 using ThermoPulse.Core.Models;
 using ThermoPulse.Core.Services;
@@ -34,11 +35,13 @@ public partial class FlyoutWindow : Window
     {
         Overview,
         Cores,
+        Icons,
         Settings
     }
 
     private FlyoutTab _activeTab = FlyoutTab.Overview;
     private bool _isPinned;
+    private bool _suppressHexChange;
     private string _currentLang = "fr";
     private IReadOnlyList<ThermalSample> _latestHistory = Array.Empty<ThermalSample>();
     private float? _latestClockMhz;
@@ -46,12 +49,20 @@ public partial class FlyoutWindow : Window
 
     public event EventHandler? TogglePillRequested;
     public event EventHandler<string>? PillPlacementRequested;
+    public event EventHandler<string>? PillDensityRequested;
     public event EventHandler? ToggleHudRequested;
     public event EventHandler? ToggleHudLockRequested;
     public event EventHandler? ToggleAutoStartRequested;
     public event EventHandler<string>? ThemeChangeRequested;
     public event EventHandler? CycleLanguageRequested;
     public event EventHandler<string>? TrayStyleChangeRequested;
+    public event EventHandler<string>? TrayColorModeRequested;
+    public event EventHandler<string>? TrayCustomHexRequested;
+    public event EventHandler<string>? TrayFontRequested;
+    public event EventHandler? ToggleTrayDegreeRequested;
+    public event EventHandler? ToggleTrayAccentBarRequested;
+    public event EventHandler<string?>? CustomAppIconRequested;
+    public event EventHandler? ResetIconStudioRequested;
     public event EventHandler<int>? AdjustThresholdRequested;
     public event EventHandler<int>? PollIntervalRequested;
     public event EventHandler? TogglePowerPlanRequested;
@@ -148,6 +159,7 @@ public partial class FlyoutWindow : Window
 
         UpdatePowerPlanBar(powerPlans, maxCpuPercent, palette);
         UpdateCoreMatrix(snapshot, config, palette);
+        UpdateIconsTab(snapshot, config, palette);
         UpdateSettingsTab(config, autoStartEnabled, palette);
 
         int coreCount = snapshot.Cores.Count;
@@ -201,6 +213,10 @@ public partial class FlyoutWindow : Window
         UpdateView(snapshot, history, config, powerPlans, autoStartEnabled, maxCpuPercent);
         RenderElementToPng(RootCard, Path.Combine(outputDir, "flyout-cores.png"));
 
+        SelectTab(FlyoutTab.Icons);
+        UpdateView(snapshot, history, config, powerPlans, autoStartEnabled, maxCpuPercent);
+        RenderElementToPng(RootCard, Path.Combine(outputDir, "flyout-icons.png"));
+
         SelectTab(FlyoutTab.Settings);
         UpdateView(snapshot, history, config, powerPlans, autoStartEnabled, maxCpuPercent);
         RenderElementToPng(RootCard, Path.Combine(outputDir, "flyout-settings.png"));
@@ -228,17 +244,32 @@ public partial class FlyoutWindow : Window
 
         var cardBrush = ThemeService.Brush(palette.CardBg);
         var borderBrush = ThemeService.Brush(palette.SubtleBorder);
-        foreach (Border b in new[] { TabBarBorder, ChartCard, PowerCard, GpuChip, SsdChip, SettingsCard1, SettingsCard2, SettingsCard3 })
+        foreach (Border b in new[]
+        {
+            TabBarBorder, ChartCard, PowerCard, GpuChip, SsdChip,
+            IconsCard1, IconsCard2, IconsCard3,
+            SettingsCard1, SettingsCard2, SettingsCard3
+        })
         {
             b.Background = cardBrush;
             b.BorderBrush = borderBrush;
         }
 
         var secBrush = ThemeService.Brush(palette.TextSecondary);
-        foreach (TextBlock tb in new[] { SetPlacementLabel, SetHudLockLabel, SetAppearanceLabel, SetTrayStyleLabel, SetPollRateLabel, SetAutoStartTitle })
+        foreach (TextBlock tb in new[]
+        {
+            IconsStyleLabel, IconsColorLabel, IconsTypoLabel, IconsDensityLabel, IconsCustomFileTitle,
+            SetPlacementLabel, SetHudLockLabel, SetAppearanceLabel, SetTrayStyleLabel, SetPollRateLabel, SetAutoStartTitle
+        })
         {
             tb.Foreground = secBrush;
         }
+
+        CustomHexBox.Background = ThemeService.Brush(palette.IsDark
+            ? WpfColor.FromRgb(30, 41, 59)
+            : WpfColor.FromRgb(226, 232, 240));
+        CustomHexBox.Foreground = ThemeService.Brush(palette.TextPrimary);
+        CustomHexBox.BorderBrush = borderBrush;
 
         var primBrush = ThemeService.Brush(palette.TextPrimary);
         foreach (TextBlock tb in new[] { SetPillTitle, SetHudTitle, SetAlertTitle, AlertThresholdText })
@@ -255,12 +286,14 @@ public partial class FlyoutWindow : Window
 
         StyleTabButton(TabOverviewBtn, _activeTab == FlyoutTab.Overview, palette);
         StyleTabButton(TabCoresBtn, _activeTab == FlyoutTab.Cores, palette);
+        StyleTabButton(TabIconsBtn, _activeTab == FlyoutTab.Icons, palette);
         StyleTabButton(TabSettingsBtn, _activeTab == FlyoutTab.Settings, palette);
     }
 
     private void ApplyLocalization(ThermoPulseConfig config)
     {
         TabOverviewBtn.Content = LocalizationService.Get("Tab.Overview", _currentLang);
+        TabIconsBtn.Content = LocalizationService.Get("Tab.Icons", _currentLang);
         TabSettingsBtn.Content = LocalizationService.Get("Tab.Settings", _currentLang);
         PinButton.Content = LocalizationService.Get(_isPinned ? "Btn.Pinned" : "Btn.Pin", _currentLang);
 
@@ -291,9 +324,31 @@ public partial class FlyoutWindow : Window
         ThemeLightBtn.Content = LocalizationService.Get("Settings.ThemeLight", _currentLang);
         ThemeAutoBtn.Content = LocalizationService.Get("Settings.ThemeAuto", _currentLang);
         SetTrayStyleLabel.Text = LocalizationService.Get("Settings.TrayStyle", _currentLang);
-        TrayBadgeBtn.Content = LocalizationService.Get("Settings.TrayBadge", _currentLang);
-        TrayMinimalBtn.Content = LocalizationService.Get("Settings.TrayMinimal", _currentLang);
-        TrayArcBtn.Content = LocalizationService.Get("Settings.TrayArc", _currentLang);
+        OpenIconStudioBtn.Content = $"{config.TrayIconStyle} →";
+
+        IconsPreviewTitle.Text = LocalizationService.Get("Icons.PreviewTitle", _currentLang);
+        ResetIconStudioBtn.Content = LocalizationService.Get("Icons.ResetStudio", _currentLang);
+        IconsStyleLabel.Text = LocalizationService.Get("Icons.StyleTitle", _currentLang);
+        StyleBadgeBtn.Content = LocalizationService.Get("Settings.TrayBadge", _currentLang);
+        StyleMinimalBtn.Content = LocalizationService.Get("Settings.TrayMinimal", _currentLang);
+        StyleArcBtn.Content = LocalizationService.Get("Settings.TrayArc", _currentLang);
+        StylePillBtn.Content = LocalizationService.Get("Settings.TrayPill", _currentLang);
+        StyleThermoBtn.Content = LocalizationService.Get("Settings.TrayThermo", _currentLang);
+        IconsColorLabel.Text = LocalizationService.Get("Icons.ColorTitle", _currentLang);
+        ColorAutoBtn.Content = LocalizationService.Get("Icons.ColorAuto", _currentLang);
+        IconsTypoLabel.Text = LocalizationService.Get("Icons.TypographyTitle", _currentLang);
+        ShowDegreeBtn.Content = LocalizationService.Get("Icons.ShowDegree", _currentLang);
+        ShowBarBtn.Content = LocalizationService.Get("Icons.ShowAccentBar", _currentLang);
+        IconsDensityLabel.Text = LocalizationService.Get("Icons.PillDensityTitle", _currentLang);
+        DensityCompactBtn.Content = LocalizationService.Get("Icons.DensityCompact", _currentLang);
+        DensityStandardBtn.Content = LocalizationService.Get("Icons.DensityStandard", _currentLang);
+        DensityDetailedBtn.Content = LocalizationService.Get("Icons.DensityDetailed", _currentLang);
+        IconsCustomFileTitle.Text = LocalizationService.Get("Icons.CustomFileTitle", _currentLang);
+        IconsCustomFileHint.Text = !string.IsNullOrWhiteSpace(config.CustomAppIconPath)
+            ? Path.GetFileName(config.CustomAppIconPath)
+            : LocalizationService.Get("Icons.CustomFileHint", _currentLang);
+        ImportIconBtn.Content = LocalizationService.Get("Icons.Import", _currentLang);
+        ClearCustomIconBtn.Content = LocalizationService.Get("Icons.ClearCustom", _currentLang);
         SetAlertTitle.Text = LocalizationService.Get("Settings.AlertTitle", _currentLang);
         SetAlertDesc.Text = LocalizationService.Get("Settings.AlertDesc", _currentLang);
         SetPollRateLabel.Text = LocalizationService.Get("Settings.PollRate", _currentLang);
@@ -460,6 +515,65 @@ public partial class FlyoutWindow : Window
         return list;
     }
 
+    private void UpdateIconsTab(ThermalSnapshot snapshot, ThermoPulseConfig config, ThemePalette palette)
+    {
+        TrayIconRenderOptions opts = TrayIconRenderOptions.FromConfig(config);
+        float previewTemp = snapshot.PackageTempC ?? 64f;
+        ThermalZone previewZone = snapshot.PackageTempC.HasValue ? snapshot.Zone : ThermalZone.Warm;
+
+        PreviewDark64.Source = TrayIconRenderer.RenderPreviewBitmapSource(previewTemp, previewZone, true, 64, opts);
+        PreviewDark32.Source = TrayIconRenderer.RenderPreviewBitmapSource(previewTemp, previewZone, true, 32, opts);
+        PreviewDark16.Source = TrayIconRenderer.RenderPreviewBitmapSource(previewTemp, previewZone, true, 16, opts);
+
+        PreviewLight64.Source = TrayIconRenderer.RenderPreviewBitmapSource(previewTemp, previewZone, false, 64, opts);
+        PreviewLight32.Source = TrayIconRenderer.RenderPreviewBitmapSource(previewTemp, previewZone, false, 32, opts);
+        PreviewLight16.Source = TrayIconRenderer.RenderPreviewBitmapSource(previewTemp, previewZone, false, 16, opts);
+
+        SetActiveChip(StyleBadgeBtn, string.Equals(opts.Style, "Badge", StringComparison.OrdinalIgnoreCase), palette);
+        SetActiveChip(StyleMinimalBtn, string.Equals(opts.Style, "Minimal", StringComparison.OrdinalIgnoreCase), palette);
+        SetActiveChip(StyleArcBtn, string.Equals(opts.Style, "Arc", StringComparison.OrdinalIgnoreCase), palette);
+        SetActiveChip(StylePillBtn, string.Equals(opts.Style, "Pill", StringComparison.OrdinalIgnoreCase), palette);
+        SetActiveChip(StyleThermoBtn, string.Equals(opts.Style, "Thermometer", StringComparison.OrdinalIgnoreCase), palette);
+
+        bool isCustomColor = string.Equals(opts.ColorMode, "Custom", StringComparison.OrdinalIgnoreCase);
+        SetActiveChip(ColorAutoBtn, !isCustomColor, palette);
+
+        string normalizedHex = TrayIconRenderer.NormalizeHexOrDefault(opts.CustomHexColor);
+        if (!CustomHexBox.IsKeyboardFocusWithin && !string.Equals(CustomHexBox.Text, normalizedHex, StringComparison.OrdinalIgnoreCase))
+        {
+            _suppressHexChange = true;
+            CustomHexBox.Text = normalizedHex;
+            _suppressHexChange = false;
+        }
+
+        foreach (System.Windows.Controls.Button swatch in new[]
+        {
+            SwatchCyanBtn, SwatchEmeraldBtn, SwatchAmberBtn, SwatchCoralBtn, SwatchVioletBtn, SwatchWhiteBtn
+        })
+        {
+            bool selected = isCustomColor && string.Equals(swatch.Tag as string, normalizedHex, StringComparison.OrdinalIgnoreCase);
+            swatch.BorderThickness = new Thickness(selected ? 2 : 1);
+            swatch.BorderBrush = selected
+                ? ThemeService.Brush(WpfColor.FromRgb(255, 255, 255))
+                : ThemeService.Brush(WpfColor.FromArgb(80, 148, 163, 184));
+        }
+
+        SetActiveChip(FontSegoeBtn, string.Equals(opts.FontFamily, "Segoe UI", StringComparison.OrdinalIgnoreCase), palette);
+        SetActiveChip(FontConsolasBtn, string.Equals(opts.FontFamily, "Consolas", StringComparison.OrdinalIgnoreCase), palette);
+        SetActiveChip(FontImpactBtn, string.Equals(opts.FontFamily, "Impact", StringComparison.OrdinalIgnoreCase), palette);
+
+        SetActiveChip(ShowDegreeBtn, opts.ShowDegree, palette);
+        SetActiveChip(ShowBarBtn, opts.ShowAccentBar, palette);
+
+        bool isCompact = string.Equals(config.PillDensity, "Compact", StringComparison.OrdinalIgnoreCase);
+        bool isDetailed = string.Equals(config.PillDensity, "Detailed", StringComparison.OrdinalIgnoreCase);
+        SetActiveChip(DensityCompactBtn, isCompact, palette);
+        SetActiveChip(DensityStandardBtn, !isCompact && !isDetailed, palette);
+        SetActiveChip(DensityDetailedBtn, isDetailed, palette);
+
+        ClearCustomIconBtn.IsEnabled = !string.IsNullOrWhiteSpace(config.CustomAppIconPath);
+    }
+
     private void UpdateSettingsTab(ThermoPulseConfig config, bool autoStartEnabled, ThemePalette palette)
     {
         PillToggleButton.Content = LocalizationService.Get(config.ShowTaskbarPill ? "Btn.EnabledFem" : "Btn.Hidden", _currentLang);
@@ -483,12 +597,6 @@ public partial class FlyoutWindow : Window
         SetActiveChip(ThemeDarkBtn, string.Equals(config.ThemeMode, "Dark", StringComparison.OrdinalIgnoreCase), palette);
         SetActiveChip(ThemeLightBtn, string.Equals(config.ThemeMode, "Light", StringComparison.OrdinalIgnoreCase), palette);
         SetActiveChip(ThemeAutoBtn, string.Equals(config.ThemeMode, "Auto", StringComparison.OrdinalIgnoreCase), palette);
-
-        bool isMinimal = string.Equals(config.TrayIconStyle, "Minimal", StringComparison.OrdinalIgnoreCase);
-        bool isArc = string.Equals(config.TrayIconStyle, "Arc", StringComparison.OrdinalIgnoreCase);
-        SetActiveChip(TrayBadgeBtn, !isMinimal && !isArc, palette);
-        SetActiveChip(TrayMinimalBtn, isMinimal, palette);
-        SetActiveChip(TrayArcBtn, isArc, palette);
 
         SetActiveChip(Poll500Btn, config.PollIntervalMs <= 600, palette);
         SetActiveChip(Poll1000Btn, config.PollIntervalMs is > 600 and <= 1500, palette);
@@ -515,11 +623,13 @@ public partial class FlyoutWindow : Window
         _activeTab = tab;
         OverviewPanel.Visibility = tab == FlyoutTab.Overview ? Visibility.Visible : Visibility.Collapsed;
         CoresPanel.Visibility = tab == FlyoutTab.Cores ? Visibility.Visible : Visibility.Collapsed;
+        IconsPanel.Visibility = tab == FlyoutTab.Icons ? Visibility.Visible : Visibility.Collapsed;
         SettingsPanel.Visibility = tab == FlyoutTab.Settings ? Visibility.Visible : Visibility.Collapsed;
 
         ThemePalette palette = ThemeService.GetPalette(null);
         StyleTabButton(TabOverviewBtn, tab == FlyoutTab.Overview, palette);
         StyleTabButton(TabCoresBtn, tab == FlyoutTab.Cores, palette);
+        StyleTabButton(TabIconsBtn, tab == FlyoutTab.Icons, palette);
         StyleTabButton(TabSettingsBtn, tab == FlyoutTab.Settings, palette);
     }
 
@@ -718,7 +828,7 @@ public partial class FlyoutWindow : Window
         UpdateBtn.IsEnabled = false;
         UpdateBtn.Content = LocalizationService.Get("Btn.CheckingUpdates", _currentLang);
 
-        UpdateCheckResult result = await UpdateCheckerService.CheckForUpdatesAsync("1.2.0");
+        UpdateCheckResult result = await UpdateCheckerService.CheckForUpdatesAsync("1.3.0");
         UpdateBtn.IsEnabled = true;
 
         if (!string.IsNullOrEmpty(result.ErrorMessage))
@@ -755,6 +865,7 @@ public partial class FlyoutWindow : Window
 
     private void OnTabOverviewClicked(object sender, RoutedEventArgs e) => SelectTab(FlyoutTab.Overview);
     private void OnTabCoresClicked(object sender, RoutedEventArgs e) => SelectTab(FlyoutTab.Cores);
+    private void OnTabIconsClicked(object sender, RoutedEventArgs e) => SelectTab(FlyoutTab.Icons);
     private void OnTabSettingsClicked(object sender, RoutedEventArgs e) => SelectTab(FlyoutTab.Settings);
 
     private void OnPinClicked(object sender, RoutedEventArgs e)
@@ -777,6 +888,57 @@ public partial class FlyoutWindow : Window
     private void OnTrayBadgeClicked(object sender, RoutedEventArgs e) => TrayStyleChangeRequested?.Invoke(this, "Badge");
     private void OnTrayMinimalClicked(object sender, RoutedEventArgs e) => TrayStyleChangeRequested?.Invoke(this, "Minimal");
     private void OnTrayArcClicked(object sender, RoutedEventArgs e) => TrayStyleChangeRequested?.Invoke(this, "Arc");
+    private void OnTrayPillClicked(object sender, RoutedEventArgs e) => TrayStyleChangeRequested?.Invoke(this, "Pill");
+    private void OnTrayThermoClicked(object sender, RoutedEventArgs e) => TrayStyleChangeRequested?.Invoke(this, "Thermometer");
+    private void OnColorAutoClicked(object sender, RoutedEventArgs e) => TrayColorModeRequested?.Invoke(this, "Auto");
+
+    private void OnSwatchClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string hex })
+        {
+            TrayCustomHexRequested?.Invoke(this, hex);
+        }
+    }
+
+    private void OnCustomHexChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_suppressHexChange)
+        {
+            return;
+        }
+
+        string candidate = CustomHexBox.Text.Trim();
+        if (TrayIconRenderer.TryParseHexColor(candidate, out _))
+        {
+            TrayCustomHexRequested?.Invoke(this, TrayIconRenderer.NormalizeHexOrDefault(candidate));
+        }
+    }
+
+    private void OnFontSegoeClicked(object sender, RoutedEventArgs e) => TrayFontRequested?.Invoke(this, "Segoe UI");
+    private void OnFontConsolasClicked(object sender, RoutedEventArgs e) => TrayFontRequested?.Invoke(this, "Consolas");
+    private void OnFontImpactClicked(object sender, RoutedEventArgs e) => TrayFontRequested?.Invoke(this, "Impact");
+    private void OnToggleDegreeClicked(object sender, RoutedEventArgs e) => ToggleTrayDegreeRequested?.Invoke(this, EventArgs.Empty);
+    private void OnToggleAccentBarClicked(object sender, RoutedEventArgs e) => ToggleTrayAccentBarRequested?.Invoke(this, EventArgs.Empty);
+    private void OnDensityCompactClicked(object sender, RoutedEventArgs e) => PillDensityRequested?.Invoke(this, "Compact");
+    private void OnDensityStandardClicked(object sender, RoutedEventArgs e) => PillDensityRequested?.Invoke(this, "Standard");
+    private void OnDensityDetailedClicked(object sender, RoutedEventArgs e) => PillDensityRequested?.Invoke(this, "Detailed");
+
+    private void OnImportCustomIconClicked(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = LocalizationService.Get("Icons.CustomFileTitle", _currentLang),
+            Filter = "Icons & Images (*.ico;*.png)|*.ico;*.png"
+        };
+
+        if (dialog.ShowDialog(this) == true)
+        {
+            CustomAppIconRequested?.Invoke(this, dialog.FileName);
+        }
+    }
+
+    private void OnClearCustomIconClicked(object sender, RoutedEventArgs e) => CustomAppIconRequested?.Invoke(this, null);
+    private void OnResetIconStudioClicked(object sender, RoutedEventArgs e) => ResetIconStudioRequested?.Invoke(this, EventArgs.Empty);
     private void OnDecreaseAlertClicked(object sender, RoutedEventArgs e) => AdjustThresholdRequested?.Invoke(this, -2);
     private void OnIncreaseAlertClicked(object sender, RoutedEventArgs e) => AdjustThresholdRequested?.Invoke(this, 2);
     private void OnPoll500Clicked(object sender, RoutedEventArgs e) => PollIntervalRequested?.Invoke(this, 500);

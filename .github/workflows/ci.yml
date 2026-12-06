@@ -31,6 +31,21 @@ jobs:
       - name: Test with coverage
         run: dotnet test ThermoPulse.slnx -c Release --no-build --collect:"XPlat Code Coverage" --results-directory ./TestResults --verbosity normal
 
+      - name: Generate HTML coverage report
+        uses: danielpalme/ReportGenerator-GitHub-Action@5.6.1
+        with:
+          reports: './TestResults/**/coverage.cobertura.xml'
+          targetdir: './CoverageReport'
+          reporttypes: 'HtmlInline_AzurePipelines_Dark;Badges'
+          title: 'ThermoPulse Test Coverage'
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: ./CoverageReport
+          retention-days: 14
+
       - name: Summarize coverage
         shell: pwsh
         run: |
@@ -38,9 +53,11 @@ jobs:
           if ($covFile) {
             [xml]$xml = Get-Content $covFile.FullName
             $corePkg = $xml.coverage.packages.package | Where-Object { $_.name -eq "ThermoPulse.Core" }
+            $appPkg = $xml.coverage.packages.package | Where-Object { $_.name -eq "ThermoPulse" }
             $coreLine = if ($corePkg) { [math]::Round([double]$corePkg.'line-rate' * 100, 1) } else { 0 }
+            $appLine = if ($appPkg) { [math]::Round([double]$appPkg.'line-rate' * 100, 1) } else { 0 }
             $allLine = [math]::Round([double]$xml.coverage.'line-rate' * 100, 1)
-            Add-Content $env:GITHUB_STEP_SUMMARY "### Test Coverage`n- **ThermoPulse.Core**: $coreLine% lines`n- **Solution total**: $allLine% lines"
+            Add-Content $env:GITHUB_STEP_SUMMARY "### Test Coverage`n- **ThermoPulse.Core**: $coreLine% lines`n- **ThermoPulse.App**: $appLine% lines`n- **Solution total**: $allLine% lines"
           }
 
       - name: Smoke-test single-file publish

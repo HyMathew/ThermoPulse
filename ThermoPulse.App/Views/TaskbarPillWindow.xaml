@@ -32,8 +32,9 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="38"/>
-                <ColumnDefinition Width="32"/>
-                <ColumnDefinition Width="*"/>
+                <ColumnDefinition x:Name="SparkCol" Width="32"/>
+                <ColumnDefinition x:Name="PowerCol" Width="*"/>
+                <ColumnDefinition x:Name="LoadCol" Width="Auto"/>
             </Grid.ColumnDefinitions>
 
             <!-- Status dot with pulse halo -->
@@ -86,6 +87,18 @@
                        Foreground="#94A3B8"
                        HorizontalAlignment="Right"
                        VerticalAlignment="Center"/>
+
+            <!-- Extra CPU Load for Detailed density -->
+            <TextBlock x:Name="LoadText"
+                       Grid.Column="4"
+                       Text=""
+                       Margin="6,0,0,0"
+                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                       FontSize="10.5"
+                       Typography.NumeralAlignment="Tabular"
+                       Foreground="#64748B"
+                       VerticalAlignment="Center"
+                       Visibility="Collapsed"/>
         </Grid>
     </Border>
 </Window>

@@ -153,10 +153,12 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <Button x:Name="TabOverviewBtn" Grid.Column="0" Style="{StaticResource TabBtn}" Content="Vue" Click="OnTabOverviewClicked"/>
                     <Button x:Name="TabCoresBtn" Grid.Column="1" Style="{StaticResource TabBtn}" Content="Cœurs (14)" Click="OnTabCoresClicked"/>
-                    <Button x:Name="TabSettingsBtn" Grid.Column="2" Style="{StaticResource TabBtn}" Content="Réglages" Click="OnTabSettingsClicked"/>
+                    <Button x:Name="TabIconsBtn" Grid.Column="2" Style="{StaticResource TabBtn}" Content="Icônes" Click="OnTabIconsClicked"/>
+                    <Button x:Name="TabSettingsBtn" Grid.Column="3" Style="{StaticResource TabBtn}" Content="Réglages" Click="OnTabSettingsClicked"/>
                 </Grid>
             </Border>
 
@@ -526,7 +528,155 @@
                 </StackPanel>
             </StackPanel>
 
-            <!-- TAB 3: SETTINGS -->
+            <!-- TAB 3: ICON STUDIO -->
+            <StackPanel x:Name="IconsPanel" Visibility="Collapsed">
+                <!-- Live Multi-Size Preview -->
+                <Border x:Name="IconsCard1" Background="#111827" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="IconsPreviewTitle" Text="APERÇU TRAY EN DIRECT (64 / 32 / 16 PX)" FontSize="10" FontWeight="SemiBold" Foreground="#7C8BA1" VerticalAlignment="Center"/>
+                            <Button x:Name="ResetIconStudioBtn" Grid.Column="1" Style="{StaticResource GhostBtn}" Content="Réinitialiser" Padding="8,3" Click="OnResetIconStudioClicked"/>
+                        </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <!-- Dark Taskbar Preview -->
+                            <Border Grid.Column="0" Background="#090D16" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="8" Padding="10,9">
+                                <StackPanel>
+                                    <TextBlock Text="DARK TASKBAR" FontSize="8.5" FontWeight="SemiBold" Foreground="#64748B" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Image x:Name="PreviewDark64" Width="44" Height="44" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,10,0"/>
+                                        <Image x:Name="PreviewDark32" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <Image x:Name="PreviewDark16" Width="16" Height="16" RenderOptions.BitmapScalingMode="NearestNeighbor" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <!-- Light Taskbar Preview -->
+                            <Border Grid.Column="2" Background="#E2E8F0" BorderBrush="#330F172A" BorderThickness="1" CornerRadius="8" Padding="10,9">
+                                <StackPanel>
+                                    <TextBlock Text="LIGHT TASKBAR" FontSize="8.5" FontWeight="SemiBold" Foreground="#475569" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Image x:Name="PreviewLight64" Width="44" Height="44" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,10,0"/>
+                                        <Image x:Name="PreviewLight32" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <Image x:Name="PreviewLight16" Width="16" Height="16" RenderOptions.BitmapScalingMode="NearestNeighbor" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Tray Style & Color Accent -->
+                <Border x:Name="IconsCard2" Background="#111827" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8">
+                    <StackPanel>
+                        <TextBlock x:Name="IconsStyleLabel" Text="Style d'icône" FontSize="11.5" FontWeight="SemiBold" Foreground="#CBD5E1" Margin="0,0,0,6"/>
+                        <UniformGrid Columns="5" Margin="0,0,0,10">
+                            <Button x:Name="StyleBadgeBtn" Style="{StaticResource GhostBtn}" Content="Badge" Padding="4,5" Margin="0,0,4,0" Click="OnTrayBadgeClicked"/>
+                            <Button x:Name="StyleMinimalBtn" Style="{StaticResource GhostBtn}" Content="Minimal" Padding="4,5" Margin="0,0,4,0" Click="OnTrayMinimalClicked"/>
+                            <Button x:Name="StyleArcBtn" Style="{StaticResource GhostBtn}" Content="Arc" Padding="4,5" Margin="0,0,4,0" Click="OnTrayArcClicked"/>
+                            <Button x:Name="StylePillBtn" Style="{StaticResource GhostBtn}" Content="Pilule" Padding="4,5" Margin="0,0,4,0" Click="OnTrayPillClicked"/>
+                            <Button x:Name="StyleThermoBtn" Style="{StaticResource GhostBtn}" Content="Thermo" Padding="4,5" Click="OnTrayThermoClicked"/>
+                        </UniformGrid>
+
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="IconsColorLabel" Grid.Column="0" Text="Couleur d'accent" FontSize="11.5" FontWeight="SemiBold" Foreground="#CBD5E1" VerticalAlignment="Center"/>
+                            <Button x:Name="ColorAutoBtn" Grid.Column="1" Style="{StaticResource GhostBtn}" Content="Thermique (Auto)" Padding="8,4" Click="OnColorAutoClicked"/>
+                        </Grid>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="74"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="SwatchCyanBtn" Width="22" Height="22" Margin="0,0,6,0" Padding="0" Background="#38BDF8" BorderBrush="#44FFFFFF" BorderThickness="1" Click="OnSwatchClicked" Tag="#38BDF8" ToolTip="#38BDF8"/>
+                                <Button x:Name="SwatchEmeraldBtn" Width="22" Height="22" Margin="0,0,6,0" Padding="0" Background="#10B981" BorderBrush="#44FFFFFF" BorderThickness="1" Click="OnSwatchClicked" Tag="#10B981" ToolTip="#10B981"/>
+                                <Button x:Name="SwatchAmberBtn" Width="22" Height="22" Margin="0,0,6,0" Padding="0" Background="#F59E0B" BorderBrush="#44FFFFFF" BorderThickness="1" Click="OnSwatchClicked" Tag="#F59E0B" ToolTip="#F59E0B"/>
+                                <Button x:Name="SwatchCoralBtn" Width="22" Height="22" Margin="0,0,6,0" Padding="0" Background="#FB7185" BorderBrush="#44FFFFFF" BorderThickness="1" Click="OnSwatchClicked" Tag="#FB7185" ToolTip="#FB7185"/>
+                                <Button x:Name="SwatchVioletBtn" Width="22" Height="22" Margin="0,0,6,0" Padding="0" Background="#A78BFA" BorderBrush="#44FFFFFF" BorderThickness="1" Click="OnSwatchClicked" Tag="#A78BFA" ToolTip="#A78BFA"/>
+                                <Button x:Name="SwatchWhiteBtn" Width="22" Height="22" Margin="0,0,6,0" Padding="0" Background="#F8FAFC" BorderBrush="#440F172A" BorderThickness="1" Click="OnSwatchClicked" Tag="#F8FAFC" ToolTip="#F8FAFC"/>
+                            </StackPanel>
+                            <TextBox x:Name="CustomHexBox"
+                                     Grid.Column="2"
+                                     Text="#38BDF8"
+                                     MaxLength="7"
+                                     FontFamily="Consolas"
+                                     FontSize="11.5"
+                                     Padding="6,3"
+                                     VerticalContentAlignment="Center"
+                                     Foreground="#F8FAFC"
+                                     Background="#1E293B"
+                                     BorderBrush="#33FFFFFF"
+                                     BorderThickness="1"
+                                     TextChanged="OnCustomHexChanged"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Typography, Markers, Pill Density & Custom Icon -->
+                <Border x:Name="IconsCard3" Background="#111827" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="12,10">
+                    <StackPanel>
+                        <TextBlock x:Name="IconsTypoLabel" Text="Typographie &amp; repères" FontSize="11.5" FontWeight="SemiBold" Foreground="#CBD5E1" Margin="0,0,0,6"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                <Button x:Name="FontSegoeBtn" Style="{StaticResource GhostBtn}" Content="Segoe UI" Padding="7,4" Margin="0,0,4,0" Click="OnFontSegoeClicked"/>
+                                <Button x:Name="FontConsolasBtn" Style="{StaticResource GhostBtn}" Content="Consolas" Padding="7,4" Margin="0,0,4,0" Click="OnFontConsolasClicked"/>
+                                <Button x:Name="FontImpactBtn" Style="{StaticResource GhostBtn}" Content="Impact" Padding="7,4" Click="OnFontImpactClicked"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button x:Name="ShowDegreeBtn" Style="{StaticResource GhostBtn}" Content="°" Padding="8,4" Margin="0,0,4,0" Click="OnToggleDegreeClicked"/>
+                                <Button x:Name="ShowBarBtn" Style="{StaticResource GhostBtn}" Content="Track" Padding="7,4" Click="OnToggleAccentBarClicked"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="IconsDensityLabel" Grid.Column="0" Text="Densité pilule" FontSize="11.5" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button x:Name="DensityCompactBtn" Style="{StaticResource GhostBtn}" Content="Compact" Padding="7,4" Margin="0,0,4,0" Click="OnDensityCompactClicked"/>
+                                <Button x:Name="DensityStandardBtn" Style="{StaticResource GhostBtn}" Content="Standard" Padding="7,4" Margin="0,0,4,0" Click="OnDensityStandardClicked"/>
+                                <Button x:Name="DensityDetailedBtn" Style="{StaticResource GhostBtn}" Content="Détaillé" Padding="7,4" Click="OnDensityDetailedClicked"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                <TextBlock x:Name="IconsCustomFileTitle" Text="Icône personnalisée (.ico / .png)" FontSize="11.5" Foreground="#CBD5E1" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="IconsCustomFileHint" Text="Utilisée quand aucun capteur actif" FontSize="9.5" Foreground="#64748B" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button x:Name="ImportIconBtn" Style="{StaticResource GhostBtn}" Content="Importer..." Padding="8,4" Margin="0,0,4,0" Click="OnImportCustomIconClicked"/>
+                                <Button x:Name="ClearCustomIconBtn" Style="{StaticResource GhostBtn}" Content="Par défaut" Padding="7,4" Click="OnClearCustomIconClicked"/>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- TAB 4: SETTINGS -->
             <StackPanel x:Name="SettingsPanel" Visibility="Collapsed">
                 <!-- Taskbar Pill & HUD -->
                 <Border x:Name="SettingsCard1" Background="#111827" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8">
@@ -596,12 +746,8 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="SetTrayStyleLabel" Grid.Column="0" Text="Icône Tray" FontSize="11.5" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <Button x:Name="TrayBadgeBtn" Style="{StaticResource GhostBtn}" Content="Badge" Padding="7,4" Margin="0,0,4,0" Click="OnTrayBadgeClicked"/>
-                                <Button x:Name="TrayMinimalBtn" Style="{StaticResource GhostBtn}" Content="Minimal" Padding="7,4" Margin="0,0,4,0" Click="OnTrayMinimalClicked"/>
-                                <Button x:Name="TrayArcBtn" Style="{StaticResource GhostBtn}" Content="Arc" Padding="7,4" Click="OnTrayArcClicked"/>
-                            </StackPanel>
+                            <TextBlock x:Name="SetTrayStyleLabel" Grid.Column="0" Text="Style de l'icône" FontSize="11.5" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <Button x:Name="OpenIconStudioBtn" Grid.Column="1" Style="{StaticResource GhostBtn}" Content="Icônes →" Padding="9,4" Click="OnTabIconsClicked"/>
                         </Grid>
                     </StackPanel>
                 </Border>
@@ -674,7 +820,7 @@
                     <Button x:Name="QuitBtn" Grid.Column="2" Style="{StaticResource GhostBtn}" Content="Quitter" Padding="6,5" Foreground="#FCA5A5" Click="OnQuitClicked"/>
                 </Grid>
 
-                <TextBlock Text="ThermoPulse v1.2.0 · PawnIO · Ctrl+Alt+T"
+                <TextBlock Text="ThermoPulse v1.3.0 · PawnIO · Ctrl+Alt+T"
                            FontSize="10"
                            Foreground="#64748B"
                            HorizontalAlignment="Center"/>

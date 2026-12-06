@@ -180,12 +180,14 @@ public partial class App : System.Windows.Application
     private static void ExportTrayStylesPng(string filePath)
     {
         const int cell = 64;
-        const int gap = 20;
+        const int gap = 18;
         var styles = new (string Style, float Temp, ThermalZone Zone)[]
         {
             ("Badge", 54f, ThermalZone.Cool),
             ("Minimal", 74f, ThermalZone.Warm),
-            ("Arc", 88f, ThermalZone.Critical)
+            ("Arc", 88f, ThermalZone.Critical),
+            ("Pill", 62f, ThermalZone.Cool),
+            ("Thermometer", 82f, ThermalZone.Hot)
         };
 
         int width = styles.Length * cell + (styles.Length - 1) * gap + 24;
@@ -198,7 +200,8 @@ public partial class App : System.Windows.Application
         for (int i = 0; i < styles.Length; i++)
         {
             var (style, temp, zone) = styles[i];
-            using Bitmap iconBmp = TrayIconRenderer.RenderBitmap(temp, zone, isDarkTaskbar: true, cell, style);
+            var opts = new TrayIconRenderOptions(Style: style);
+            using Bitmap iconBmp = TrayIconRenderer.RenderBitmap(temp, zone, isDarkTaskbar: true, cell, opts);
             g.DrawImage(iconBmp, 12 + i * (cell + gap), 12, cell, cell);
         }
 
@@ -212,12 +215,20 @@ public partial class App : System.Windows.Application
         _flyout = new FlyoutWindow();
         _flyout.TogglePillRequested += (_, _) => SetPillEnabled(!_config.ShowTaskbarPill);
         _flyout.PillPlacementRequested += (_, placement) => SetPillPlacement(placement);
+        _flyout.PillDensityRequested += (_, density) => SetPillDensity(density);
         _flyout.ToggleHudRequested += (_, _) => SetHudEnabled(!_config.ShowHudOverlay);
         _flyout.ToggleHudLockRequested += (_, _) => ToggleHudLock();
         _flyout.ToggleAutoStartRequested += (_, _) => ToggleAutoStart();
         _flyout.ThemeChangeRequested += (_, theme) => SetThemeMode(theme);
         _flyout.CycleLanguageRequested += (_, _) => CycleLanguage();
         _flyout.TrayStyleChangeRequested += (_, style) => SetTrayIconStyle(style);
+        _flyout.TrayColorModeRequested += (_, mode) => SetTrayColorMode(mode);
+        _flyout.TrayCustomHexRequested += (_, hex) => SetTrayCustomHex(hex);
+        _flyout.TrayFontRequested += (_, font) => SetTrayFontFamily(font);
+        _flyout.ToggleTrayDegreeRequested += (_, _) => ToggleTrayDegree();
+        _flyout.ToggleTrayAccentBarRequested += (_, _) => ToggleTrayAccentBar();
+        _flyout.CustomAppIconRequested += (_, path) => SetCustomAppIcon(path);
+        _flyout.ResetIconStudioRequested += (_, _) => ResetIconStudio();
         _flyout.AdjustThresholdRequested += (_, delta) => AdjustAlertThreshold(delta);
         _flyout.PollIntervalRequested += (_, ms) => SetPollInterval(ms);
         _flyout.TogglePowerPlanRequested += (_, _) => TogglePowerPlan();
@@ -232,7 +243,15 @@ public partial class App : System.Windows.Application
         _pill.PillClicked += (_, _) => ToggleFlyout();
         _pill.PlacementChangeRequested += (_, placement) => SetPillPlacement(placement);
         _pill.HidePillRequested += (_, _) => SetPillEnabled(false);
-        _pill.SetEnabled(_config.ShowTaskbarPill, _config.PillPlacement, _latestSnapshot, _history.GetSamples(), lang, _config.ThemeMode);
+        _pill.SetEnabled(
+            _config.ShowTaskbarPill,
+            _config.PillPlacement,
+            _latestSnapshot,
+            _history.GetSamples(),
+            lang,
+            _config.ThemeMode,
+            _config.PillDensity,
+            TrayIconRenderOptions.FromConfig(_config));
 
         _hud = new HudOverlayWindow();
         _hud.PositionSaved += (_, pos) =>
@@ -292,8 +311,9 @@ public partial class App : System.Windows.Application
         RefreshTrayMenuLocalization();
 
         int iconSize = NativeMethods.GetSmallTrayIconSize();
-        _currentTrayIcon = TrayIconRenderer.CreateIcon(
-            null, ThermalZone.Unknown, NativeMethods.IsSystemTaskbarDark(), iconSize, _config.TrayIconStyle);
+        bool darkTaskbar = NativeMethods.IsSystemTaskbarDark();
+        _currentTrayIcon = TrayIconRenderer.TryLoadCustomIcon(_config.CustomAppIconPath, iconSize)
+            ?? TrayIconRenderer.CreateIcon(null, ThermalZone.Unknown, darkTaskbar, iconSize, TrayIconRenderOptions.FromConfig(_config));
 
         _notifyIcon = new Forms.NotifyIcon
         {
@@ -401,7 +421,14 @@ public partial class App : System.Windows.Application
             IReadOnlyList<ThermalSample> samples = _history.GetSamples();
             if (_config.ShowTaskbarPill)
             {
-                _pill.UpdateTelemetry(snapshot, samples, _config.PillPlacement, lang, _config.ThemeMode);
+                _pill.UpdateTelemetry(
+                    snapshot,
+                    samples,
+                    _config.PillPlacement,
+                    lang,
+                    _config.ThemeMode,
+                    _config.PillDensity,
+                    TrayIconRenderOptions.FromConfig(_config));
             }
 
             if (_config.ShowHudOverlay)
@@ -436,7 +463,12 @@ public partial class App : System.Windows.Application
 
         int iconSize = NativeMethods.GetSmallTrayIconSize();
         bool dark = NativeMethods.IsSystemTaskbarDark();
-        Icon nextIcon = TrayIconRenderer.CreateIcon(snapshot.PackageTempC, snapshot.Zone, dark, iconSize, _config.TrayIconStyle);
+        TrayIconRenderOptions options = TrayIconRenderOptions.FromConfig(_config);
+        Icon? customFallback = !snapshot.PackageTempC.HasValue || !snapshot.SensorAvailable
+            ? TrayIconRenderer.TryLoadCustomIcon(_config.CustomAppIconPath, iconSize)
+            : null;
+        Icon nextIcon = customFallback
+            ?? TrayIconRenderer.CreateIcon(snapshot.PackageTempC, snapshot.Zone, dark, iconSize, options);
 
         Icon? oldIcon = _currentTrayIcon;
         _currentTrayIcon = nextIcon;
@@ -525,7 +557,15 @@ public partial class App : System.Windows.Application
 
         string lang = LocalizationService.ResolveLanguage(_config.Language);
         IReadOnlyList<ThermalSample> samples = _history.GetSamples();
-        _pill.SetEnabled(enabled, _config.PillPlacement, _latestSnapshot, samples, lang, _config.ThemeMode);
+        _pill.SetEnabled(
+            enabled,
+            _config.PillPlacement,
+            _latestSnapshot,
+            samples,
+            lang,
+            _config.ThemeMode,
+            _config.PillDensity,
+            TrayIconRenderOptions.FromConfig(_config));
         RefreshFlyoutIfVisible();
     }
 
@@ -537,7 +577,35 @@ public partial class App : System.Windows.Application
         string lang = LocalizationService.ResolveLanguage(_config.Language);
         if (_config.ShowTaskbarPill && _latestSnapshot is not null)
         {
-            _pill.UpdateTelemetry(_latestSnapshot, _history.GetSamples(), _config.PillPlacement, lang, _config.ThemeMode);
+            _pill.UpdateTelemetry(
+                _latestSnapshot,
+                _history.GetSamples(),
+                _config.PillPlacement,
+                lang,
+                _config.ThemeMode,
+                _config.PillDensity,
+                TrayIconRenderOptions.FromConfig(_config));
+        }
+
+        RefreshFlyoutIfVisible();
+    }
+
+    private void SetPillDensity(string density)
+    {
+        _config.PillDensity = density;
+        _configService.Save(_config);
+
+        string lang = LocalizationService.ResolveLanguage(_config.Language);
+        if (_config.ShowTaskbarPill && _latestSnapshot is not null)
+        {
+            _pill.UpdateTelemetry(
+                _latestSnapshot,
+                _history.GetSamples(),
+                _config.PillPlacement,
+                lang,
+                _config.ThemeMode,
+                _config.PillDensity,
+                TrayIconRenderOptions.FromConfig(_config));
         }
 
         RefreshFlyoutIfVisible();
@@ -574,7 +642,14 @@ public partial class App : System.Windows.Application
         string lang = LocalizationService.ResolveLanguage(_config.Language);
         if (_config.ShowTaskbarPill && _latestSnapshot is not null)
         {
-            _pill.UpdateTelemetry(_latestSnapshot, _history.GetSamples(), _config.PillPlacement, lang, _config.ThemeMode);
+            _pill.UpdateTelemetry(
+                _latestSnapshot,
+                _history.GetSamples(),
+                _config.PillPlacement,
+                lang,
+                _config.ThemeMode,
+                _config.PillDensity,
+                TrayIconRenderOptions.FromConfig(_config));
         }
         if (_config.ShowHudOverlay && _latestSnapshot is not null)
         {
@@ -599,10 +674,77 @@ public partial class App : System.Windows.Application
     private void SetTrayIconStyle(string style)
     {
         _config.TrayIconStyle = style;
+        ApplyIconStudioChanges();
+    }
+
+    private void SetTrayColorMode(string mode)
+    {
+        _config.TrayColorMode = mode;
+        ApplyIconStudioChanges();
+    }
+
+    private void SetTrayCustomHex(string hex)
+    {
+        _config.TrayColorMode = "Custom";
+        _config.TrayCustomHexColor = TrayIconRenderer.NormalizeHexOrDefault(hex);
+        ApplyIconStudioChanges();
+    }
+
+    private void SetTrayFontFamily(string fontFamily)
+    {
+        _config.TrayFontFamily = fontFamily;
+        ApplyIconStudioChanges();
+    }
+
+    private void ToggleTrayDegree()
+    {
+        _config.TrayShowDegree = !_config.TrayShowDegree;
+        ApplyIconStudioChanges();
+    }
+
+    private void ToggleTrayAccentBar()
+    {
+        _config.TrayShowAccentBar = !_config.TrayShowAccentBar;
+        ApplyIconStudioChanges();
+    }
+
+    private void SetCustomAppIcon(string? filePath)
+    {
+        _config.CustomAppIconPath = string.IsNullOrWhiteSpace(filePath) ? null : filePath;
+        ApplyIconStudioChanges();
+    }
+
+    private void ResetIconStudio()
+    {
+        _config.TrayIconStyle = "Badge";
+        _config.TrayColorMode = "Auto";
+        _config.TrayCustomHexColor = "#38BDF8";
+        _config.TrayFontFamily = "Segoe UI";
+        _config.TrayShowDegree = false;
+        _config.TrayShowAccentBar = true;
+        _config.PillDensity = "Standard";
+        _config.CustomAppIconPath = null;
+        ApplyIconStudioChanges();
+    }
+
+    private void ApplyIconStudioChanges()
+    {
         _configService.Save(_config);
         if (_latestSnapshot is not null)
         {
             UpdateTrayIcon(_latestSnapshot);
+            if (_config.ShowTaskbarPill)
+            {
+                string lang = LocalizationService.ResolveLanguage(_config.Language);
+                _pill.UpdateTelemetry(
+                    _latestSnapshot,
+                    _history.GetSamples(),
+                    _config.PillPlacement,
+                    lang,
+                    _config.ThemeMode,
+                    _config.PillDensity,
+                    TrayIconRenderOptions.FromConfig(_config));
+            }
         }
         RefreshFlyoutIfVisible();
     }

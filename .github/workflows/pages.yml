@@ -1,0 +1,60 @@
+name: GitHub Pages
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: 'pages'
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run tests with coverage
+        run: dotnet test ThermoPulse.slnx -c Release --collect:"XPlat Code Coverage" --results-directory ./TestResults --verbosity minimal
+
+      - name: Generate coverage site
+        uses: danielpalme/ReportGenerator-GitHub-Action@5.6.1
+        with:
+          reports: './TestResults/**/coverage.cobertura.xml'
+          targetdir: './docs/site/coverage'
+          reporttypes: 'HtmlInline_AzurePipelines_Dark;Badges'
+          title: 'ThermoPulse Coverage Report'
+
+      - name: Bundle screenshots into Pages site
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path ./docs/site/assets | Out-Null
+          Copy-Item -Path ./docs/assets/*.png -Destination ./docs/site/assets -Force
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './docs/site'
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

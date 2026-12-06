@@ -76,6 +76,9 @@ public sealed class LibreHardwareThermalProvider : IThermalProvider
         return principal.IsInRole(WindowsBuiltInRole.Administrator);
     }
 
+    public static float? SelectStorageTemperature(IEnumerable<(string Name, float Value)> sensors) =>
+        SensorAggregator.SelectStorageTemperature(sensors);
+
     public ThermalSnapshot CaptureSnapshot(
         ThermoPulseConfig config,
         ThermalHistoryBuffer history,
@@ -97,14 +100,7 @@ public sealed class LibreHardwareThermalProvider : IThermalProvider
         _computer.Accept(_visitor);
 
         string cpuName = "Processor";
-        float? packageTemp = null;
-        float? coreMaxTemp = null;
-        float? distanceToTjMax = null;
-        bool isThrottling = false;
-        float? packagePower = null;
-        float? cpuLoad = null;
-        var coreClocks = new List<float>();
-        var coreReadings = new List<CoreTempReading>();
+        var cpuSensors = new List<RawSensorReading>();
 
         string? gpuName = _cachedGpuName;
         float? gpuTemp = _cachedGpuTemp;
@@ -125,24 +121,28 @@ public sealed class LibreHardwareThermalProvider : IThermalProvider
             if (hardware.HardwareType == HardwareType.Cpu)
             {
                 cpuName = hardware.Name;
-                ReadCpuSensors(
-                    hardware,
-                    ref packageTemp,
-                    ref coreMaxTemp,
-                    ref distanceToTjMax,
-                    ref isThrottling,
-                    ref packagePower,
-                    ref cpuLoad,
-                    coreClocks,
-                    coreReadings);
+                cpuSensors.AddRange(ToRawSensors(hardware.Sensors));
             }
             else if (pollSecondary && IsGpuHardware(hardware.HardwareType))
             {
-                ReadGpuSensors(hardware, ref gpuName, ref gpuTemp, ref gpuLoad);
+                SensorAggregator.AggregateGpu(
+                    hardware.Name,
+                    ToRawSensors(hardware.Sensors),
+                    ref gpuName,
+                    ref gpuTemp,
+                    ref gpuLoad);
             }
             else if (pollSecondary && hardware.HardwareType == HardwareType.Storage)
             {
-                ReadStorageSensors(hardware, ref storageName, ref storageTemp);
+                float? selected = SensorAggregator.SelectStorageTemperature(
+                    hardware.Sensors
+                        .Where(s => s.SensorType == SensorType.Temperature && s.Value.HasValue)
+                        .Select(s => (s.Name, s.Value!.Value)));
+                if (selected.HasValue && (!storageTemp.HasValue || selected.Value > storageTemp.Value))
+                {
+                    storageName = hardware.Name;
+                    storageTemp = selected.Value;
+                }
             }
         }
 
@@ -155,59 +155,43 @@ public sealed class LibreHardwareThermalProvider : IThermalProvider
             _cachedStorageTemp = storageTemp;
         }
 
-        float? primaryTemp = packageTemp ?? coreMaxTemp ??
-            (coreReadings.Count > 0 ? coreReadings.Max(c => c.TempC) : null);
+        CpuAggregateResult cpu = SensorAggregator.AggregateCpu(cpuSensors);
 
-        if (distanceToTjMax is <= 3f)
+        if (cpu.PrimaryTempC.HasValue)
         {
-            isThrottling = true;
-        }
-
-        var pCores = coreReadings.Where(c => c.IsPCore).ToList();
-        var eCores = coreReadings.Where(c => c.IsECore).ToList();
-
-        float? pCoreMax = pCores.Count > 0 ? pCores.Max(c => c.TempC) : coreMaxTemp;
-        float? pCoreAvg = pCores.Count > 0 ? pCores.Average(c => c.TempC) : null;
-        float? eCoreMax = eCores.Count > 0 ? eCores.Max(c => c.TempC) : null;
-        float? eCoreAvg = eCores.Count > 0 ? eCores.Average(c => c.TempC) : null;
-
-        if (primaryTemp.HasValue)
-        {
-            history.Record(now, primaryTemp.Value, config.CriticalThresholdC);
+            history.Record(now, cpu.PrimaryTempC.Value, config.CriticalThresholdC);
         }
 
         var stats = history.GetStats();
-        ThermalZone zone = ThermalClassifier.Classify(primaryTemp, config);
+        ThermalZone zone = ThermalClassifier.Classify(cpu.PrimaryTempC, config);
         IReadOnlyList<ProcessCpuUsage> topProcesses = processSampler.SampleTopProcesses(5);
 
-        bool sensorAvailable = primaryTemp.HasValue;
+        bool sensorAvailable = cpu.PrimaryTempC.HasValue;
         string? statusMessage = sensorAvailable
             ? null
             : elevated
                 ? "NEEDS_PAWNIO"
                 : "NEEDS_ADMIN";
 
-        float? avgClock = coreClocks.Count > 0 ? coreClocks.Average() : null;
-
         return new ThermalSnapshot(
             TimestampUtc: now,
             CpuName: cpuName,
-            PackageTempC: primaryTemp,
-            PCoreMaxTempC: pCoreMax,
-            PCoreAvgTempC: pCoreAvg,
-            ECoreMaxTempC: eCoreMax,
-            ECoreAvgTempC: eCoreAvg,
-            DistanceToTjMaxC: distanceToTjMax,
-            IsThrottling: isThrottling,
-            PackagePowerWatts: packagePower,
-            CpuLoadPercent: cpuLoad,
-            CoreClockMhz: avgClock,
+            PackageTempC: cpu.PrimaryTempC,
+            PCoreMaxTempC: cpu.PCoreMaxTempC,
+            PCoreAvgTempC: cpu.PCoreAvgTempC,
+            ECoreMaxTempC: cpu.ECoreMaxTempC,
+            ECoreAvgTempC: cpu.ECoreAvgTempC,
+            DistanceToTjMaxC: cpu.DistanceToTjMaxC,
+            IsThrottling: cpu.IsThrottling,
+            PackagePowerWatts: cpu.PackagePowerWatts,
+            CpuLoadPercent: cpu.CpuLoadPercent,
+            CoreClockMhz: cpu.AvgCoreClockMhz,
             MinSessionTempC: stats.Min,
             MaxSessionTempC: stats.Max,
             AvgSessionTempC: stats.Avg,
             SpikeCount: stats.SpikeCount,
             Zone: zone,
-            Cores: coreReadings,
+            Cores: cpu.Cores,
             TopProcesses: topProcesses,
             SensorAvailable: sensorAvailable,
             IsElevated: elevated,
@@ -219,185 +203,34 @@ public sealed class LibreHardwareThermalProvider : IThermalProvider
             StorageTempC: storageTemp);
     }
 
-    private static bool IsGpuHardware(HardwareType type) =>
-        type is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel;
-
-    private static void ReadCpuSensors(
-        IHardware hardware,
-        ref float? packageTemp,
-        ref float? coreMaxTemp,
-        ref float? distanceToTjMax,
-        ref bool isThrottling,
-        ref float? packagePower,
-        ref float? cpuLoad,
-        List<float> coreClocks,
-        List<CoreTempReading> coreReadings)
+    private static IEnumerable<RawSensorReading> ToRawSensors(IEnumerable<ISensor> sensors)
     {
-        foreach (ISensor sensor in hardware.Sensors)
-        {
-            float? val = sensor.Value;
-            if (val is null || float.IsNaN(val.Value))
-            {
-                continue;
-            }
-
-            string name = sensor.Name;
-
-            switch (sensor.SensorType)
-            {
-                case SensorType.Temperature:
-                    if (name.Equals("CPU Package", StringComparison.OrdinalIgnoreCase) ||
-                        name.Contains("Package", StringComparison.OrdinalIgnoreCase))
-                    {
-                        packageTemp = val.Value;
-                    }
-                    else if (name.Contains("Core Max", StringComparison.OrdinalIgnoreCase))
-                    {
-                        coreMaxTemp = val.Value;
-                    }
-                    else if (name.Contains("Distance to TjMax", StringComparison.OrdinalIgnoreCase))
-                    {
-                        distanceToTjMax = distanceToTjMax.HasValue
-                            ? MathF.Min(distanceToTjMax.Value, val.Value)
-                            : val.Value;
-                    }
-                    else if (name.Contains("Core", StringComparison.OrdinalIgnoreCase) &&
-                             !name.Contains("Average", StringComparison.OrdinalIgnoreCase))
-                    {
-                        bool isPCore = name.Contains("P-Core", StringComparison.OrdinalIgnoreCase);
-                        bool isECore = name.Contains("E-Core", StringComparison.OrdinalIgnoreCase);
-                        coreReadings.Add(new CoreTempReading(name, val.Value, isPCore, isECore));
-                    }
-                    break;
-
-                case SensorType.Power:
-                    if (name.Contains("CPU Package", StringComparison.OrdinalIgnoreCase))
-                    {
-                        packagePower = val.Value;
-                    }
-                    break;
-
-                case SensorType.Load:
-                    if (name.Equals("CPU Total", StringComparison.OrdinalIgnoreCase))
-                    {
-                        cpuLoad = val.Value;
-                    }
-                    break;
-
-                case SensorType.Clock:
-                    if (name.Contains("Core", StringComparison.OrdinalIgnoreCase))
-                    {
-                        coreClocks.Add(val.Value);
-                    }
-                    break;
-
-                case SensorType.Factor:
-                case SensorType.Level:
-                case SensorType.Data:
-                    if (name.Contains("Thermal", StringComparison.OrdinalIgnoreCase) &&
-                        name.Contains("Throttl", StringComparison.OrdinalIgnoreCase) &&
-                        val.Value > 0f)
-                    {
-                        isThrottling = true;
-                    }
-                    break;
-            }
-        }
-    }
-
-    private static void ReadGpuSensors(
-        IHardware hardware,
-        ref string? gpuName,
-        ref float? gpuTemp,
-        ref float? gpuLoad)
-    {
-        float? foundTemp = null;
-        float? foundLoad = null;
-
-        foreach (ISensor sensor in hardware.Sensors)
+        foreach (ISensor sensor in sensors)
         {
             if (sensor.Value is not { } val || float.IsNaN(val))
             {
                 continue;
             }
 
-            if (sensor.SensorType == SensorType.Temperature &&
-                (sensor.Name.Contains("Core", StringComparison.OrdinalIgnoreCase) ||
-                 sensor.Name.Contains("Package", StringComparison.OrdinalIgnoreCase) ||
-                 foundTemp is null))
+            SensorKind? kind = sensor.SensorType switch
             {
-                foundTemp = val;
-            }
-            else if (sensor.SensorType == SensorType.Load &&
-                     sensor.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
-            {
-                foundLoad = val;
-            }
-        }
+                SensorType.Temperature => SensorKind.Temperature,
+                SensorType.Power => SensorKind.Power,
+                SensorType.Load => SensorKind.Load,
+                SensorType.Clock => SensorKind.Clock,
+                SensorType.Factor or SensorType.Level or SensorType.Data => SensorKind.Throttle,
+                _ => null
+            };
 
-        if (foundTemp.HasValue && (!gpuTemp.HasValue || foundTemp.Value > gpuTemp.Value))
-        {
-            gpuName = hardware.Name;
-            gpuTemp = foundTemp;
-            gpuLoad = foundLoad;
-        }
-        else if (foundLoad.HasValue && !gpuLoad.HasValue)
-        {
-            gpuName ??= hardware.Name;
-            gpuLoad = foundLoad;
+            if (kind.HasValue)
+            {
+                yield return new RawSensorReading(kind.Value, sensor.Name, val);
+            }
         }
     }
 
-    private static void ReadStorageSensors(
-        IHardware hardware,
-        ref string? storageName,
-        ref float? storageTemp)
-    {
-        float? selected = SelectStorageTemperature(
-            hardware.Sensors
-                .Where(s => s.SensorType == SensorType.Temperature && s.Value.HasValue)
-                .Select(s => (s.Name, s.Value!.Value)));
-
-        if (selected.HasValue && (!storageTemp.HasValue || selected.Value > storageTemp.Value))
-        {
-            storageName = hardware.Name;
-            storageTemp = selected.Value;
-        }
-    }
-
-    public static float? SelectStorageTemperature(IEnumerable<(string Name, float Value)> sensors)
-    {
-        float? compositeOrPrimary = null;
-        float? fallbackMax = null;
-
-        foreach (var (name, val) in sensors)
-        {
-            if (float.IsNaN(val) || val <= 0f || val > 125f)
-            {
-                continue;
-            }
-
-            if (name.Contains("Warning", StringComparison.OrdinalIgnoreCase) ||
-                name.Contains("Critical", StringComparison.OrdinalIgnoreCase) ||
-                name.Contains("Threshold", StringComparison.OrdinalIgnoreCase) ||
-                name.Contains("Limit", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (name.Equals("Composite Temperature", StringComparison.OrdinalIgnoreCase) ||
-                name.Equals("Temperature", StringComparison.OrdinalIgnoreCase))
-            {
-                compositeOrPrimary = val;
-            }
-            else if (!fallbackMax.HasValue || val > fallbackMax.Value)
-            {
-                fallbackMax = val;
-            }
-        }
-
-        return compositeOrPrimary ?? fallbackMax;
-    }
+    private static bool IsGpuHardware(HardwareType type) =>
+        type is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel;
 
     public void Dispose()
     {

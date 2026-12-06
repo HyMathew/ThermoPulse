@@ -2,6 +2,16 @@
 
 All notable changes to ThermoPulse are documented in this file.
 
+## [1.3.0] - 2026-12-06
+
+### Added
+- **Icon Studio (`Icons` tab)** in the flyout with real-time `64 / 32 / 16 px` previews against dark and light taskbars.
+- Two new tray icon styles (`Pill` status capsule and `Thermometer` scaled mercury indicator) alongside `Badge`, `Minimal`, and `Arc`.
+- Custom `#RRGGBB` accent color picker + presets, font selector (`Segoe UI`, `Consolas`, `Impact`), `°` degree symbol toggle, accent track toggle, and `.ico` / `.png` fallback icon import.
+- Three taskbar pill density layouts (`Compact`, `Standard`, `Detailed`) adjustable live.
+- Pure testable abstractions (`SensorAggregator`, `ICommandExecutor`, `ProcessCpuSampler.ComputeTopFromSamples`, HTTP handler injection in `UpdateCheckerService`) and STA WPF rendering tests (`76` total tests).
+- GitHub Pages site (`docs/site/index.html`) with interactive Icon Studio simulator, HTML coverage reports (`ReportGenerator`), `CITATION.cff`, PR labeler, release drafter, and Scoop manifest.
+
 ## [1.2.0] - 2026-12-06
 
 ### Added

@@ -17,21 +17,31 @@ public static class UpdateCheckerService
 {
     private const string LatestReleaseApi = "https://api.github.com/repos/HyMathew/ThermoPulse/releases/latest";
 
-    private static readonly HttpClient Http = CreateHttpClient();
+    private static readonly HttpClient DefaultHttp = CreateHttpClient(null);
 
-    private static HttpClient CreateHttpClient()
+    private static HttpClient CreateHttpClient(HttpMessageHandler? handler)
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ThermoPulse", "1.1.0"));
+        var client = handler is null
+            ? new HttpClient()
+            : new HttpClient(handler, disposeHandler: false);
+        client.Timeout = TimeSpan.FromSeconds(5);
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ThermoPulse", "1.3.0"));
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return client;
     }
 
-    public static async Task<UpdateCheckResult> CheckForUpdatesAsync(string currentVersion, CancellationToken ct = default)
+    public static Task<UpdateCheckResult> CheckForUpdatesAsync(string currentVersion, CancellationToken ct = default) =>
+        CheckForUpdatesAsync(currentVersion, null, ct);
+
+    public static async Task<UpdateCheckResult> CheckForUpdatesAsync(
+        string currentVersion,
+        HttpMessageHandler? messageHandler,
+        CancellationToken ct = default)
     {
+        HttpClient client = messageHandler is null ? DefaultHttp : CreateHttpClient(messageHandler);
         try
         {
-            using HttpResponseMessage resp = await Http.GetAsync(LatestReleaseApi, ct);
+            using HttpResponseMessage resp = await client.GetAsync(LatestReleaseApi, ct);
             if (!resp.IsSuccessStatusCode)
             {
                 return new UpdateCheckResult(false, currentVersion, currentVersion, null, $"HTTP {(int)resp.StatusCode}");
@@ -43,6 +53,13 @@ public static class UpdateCheckerService
         catch (Exception ex)
         {
             return new UpdateCheckResult(false, currentVersion, currentVersion, null, ex.Message);
+        }
+        finally
+        {
+            if (messageHandler is not null)
+            {
+                client.Dispose();
+            }
         }
     }
 
