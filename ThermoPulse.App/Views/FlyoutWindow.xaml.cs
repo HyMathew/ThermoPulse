@@ -13,6 +13,7 @@ using ThermoPulse.Core.Services;
 using Forms = System.Windows.Forms;
 using WpfBrush = System.Windows.Media.Brush;
 using WpfColor = System.Windows.Media.Color;
+using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
 using WpfMouseEventArgs = System.Windows.Input.MouseEventArgs;
 using WpfPoint = System.Windows.Point;
 using WpfSize = System.Windows.Size;
@@ -54,8 +55,10 @@ public partial class FlyoutWindow : Window
     public event EventHandler<int>? AdjustThresholdRequested;
     public event EventHandler<int>? PollIntervalRequested;
     public event EventHandler? TogglePowerPlanRequested;
+    public event EventHandler<int>? SetCpuCapRequested;
     public event EventHandler? ResetStatsRequested;
     public event EventHandler? OpenLogsRequested;
+    public event EventHandler? ExportReportRequested;
     public event EventHandler? ProcessActionCompleted;
     public event EventHandler? QuitRequested;
 
@@ -75,13 +78,15 @@ public partial class FlyoutWindow : Window
         IReadOnlyList<ThermalSample> history,
         ThermoPulseConfig config,
         IReadOnlyList<PowerPlanInfo> powerPlans,
-        bool autoStartEnabled = false)
+        bool autoStartEnabled = false,
+        int? maxCpuPercent = null)
     {
         _latestHistory = history;
         _latestClockMhz = snapshot.CoreClockMhz;
         _currentLang = LocalizationService.ResolveLanguage(config.Language);
 
         ThemePalette palette = ThemeService.GetPalette(config.ThemeMode);
+        ThemeService.ApplyToApplicationResources(palette);
         ApplyThemePalette(palette);
         ApplyLocalization(config);
 
@@ -141,7 +146,7 @@ public partial class FlyoutWindow : Window
 
         TopProcessesList.ItemsSource = snapshot.TopProcesses.Take(4).ToList();
 
-        UpdatePowerPlanBar(powerPlans);
+        UpdatePowerPlanBar(powerPlans, maxCpuPercent, palette);
         UpdateCoreMatrix(snapshot, config, palette);
         UpdateSettingsTab(config, autoStartEnabled, palette);
 
@@ -173,23 +178,31 @@ public partial class FlyoutWindow : Window
         IReadOnlyList<ThermalSample> history,
         ThermoPulseConfig config,
         IReadOnlyList<PowerPlanInfo> powerPlans,
-        bool autoStartEnabled)
+        bool autoStartEnabled,
+        int? maxCpuPercent)
     {
         Directory.CreateDirectory(outputDir);
         ThermalVisualTheme theme = ThermalClassifier.GetVisualTheme(snapshot.Zone, snapshot.IsThrottling);
         var accentColor = WpfColor.FromRgb(theme.R, theme.G, theme.B);
 
         SelectTab(FlyoutTab.Overview);
-        UpdateView(snapshot, history, config, powerPlans, autoStartEnabled);
+        UpdateView(snapshot, history, config, powerPlans, autoStartEnabled, maxCpuPercent);
         HeroArcGauge.SetImmediateValue(snapshot.PackageTempC, accentColor);
         RenderElementToPng(RootCard, Path.Combine(outputDir, "flyout-overview.png"));
 
+        string savedTheme = config.ThemeMode;
+        config.ThemeMode = "Light";
+        UpdateView(snapshot, history, config, powerPlans, autoStartEnabled, maxCpuPercent);
+        HeroArcGauge.SetImmediateValue(snapshot.PackageTempC, accentColor);
+        RenderElementToPng(RootCard, Path.Combine(outputDir, "flyout-light.png"));
+        config.ThemeMode = savedTheme;
+
         SelectTab(FlyoutTab.Cores);
-        UpdateView(snapshot, history, config, powerPlans, autoStartEnabled);
+        UpdateView(snapshot, history, config, powerPlans, autoStartEnabled, maxCpuPercent);
         RenderElementToPng(RootCard, Path.Combine(outputDir, "flyout-cores.png"));
 
         SelectTab(FlyoutTab.Settings);
-        UpdateView(snapshot, history, config, powerPlans, autoStartEnabled);
+        UpdateView(snapshot, history, config, powerPlans, autoStartEnabled, maxCpuPercent);
         RenderElementToPng(RootCard, Path.Combine(outputDir, "flyout-settings.png"));
     }
 
@@ -233,6 +246,13 @@ public partial class FlyoutWindow : Window
             tb.Foreground = primBrush;
         }
 
+        PowerPlanToggleButton.Foreground = ThemeService.Brush(palette.TextSecondary);
+        PowerPlanToggleButton.Background = ThemeService.Brush(palette.IsDark
+            ? WpfColor.FromArgb(20, 255, 255, 255)
+            : WpfColor.FromArgb(16, 15, 23, 42));
+        PinButton.Foreground = ThemeService.Brush(palette.TextSecondary);
+        CloseButton.Foreground = ThemeService.Brush(palette.TextSecondary);
+
         StyleTabButton(TabOverviewBtn, _activeTab == FlyoutTab.Overview, palette);
         StyleTabButton(TabCoresBtn, _activeTab == FlyoutTab.Cores, palette);
         StyleTabButton(TabSettingsBtn, _activeTab == FlyoutTab.Settings, palette);
@@ -254,6 +274,9 @@ public partial class FlyoutWindow : Window
         ChartTitleText.Text = LocalizationService.Get("Chart.Title", _currentLang);
         ProcsTitleText.Text = LocalizationService.Get("Procs.Title", _currentLang);
         PowerTitleText.Text = LocalizationService.Get("Power.Title", _currentLang);
+        Cap100Btn.Content = LocalizationService.Get("Power.Turbo", _currentLang);
+        Cap99Btn.Content = LocalizationService.Get("Power.NoTurbo", _currentLang);
+        Cap80Btn.Content = LocalizationService.Get("Power.Eco", _currentLang);
 
         SetPillTitle.Text = LocalizationService.Get("Settings.PillTitle", _currentLang);
         SetPillDesc.Text = LocalizationService.Get("Settings.PillDesc", _currentLang);
@@ -270,6 +293,7 @@ public partial class FlyoutWindow : Window
         SetTrayStyleLabel.Text = LocalizationService.Get("Settings.TrayStyle", _currentLang);
         TrayBadgeBtn.Content = LocalizationService.Get("Settings.TrayBadge", _currentLang);
         TrayMinimalBtn.Content = LocalizationService.Get("Settings.TrayMinimal", _currentLang);
+        TrayArcBtn.Content = LocalizationService.Get("Settings.TrayArc", _currentLang);
         SetAlertTitle.Text = LocalizationService.Get("Settings.AlertTitle", _currentLang);
         SetAlertDesc.Text = LocalizationService.Get("Settings.AlertDesc", _currentLang);
         SetPollRateLabel.Text = LocalizationService.Get("Settings.PollRate", _currentLang);
@@ -277,6 +301,7 @@ public partial class FlyoutWindow : Window
         SetAutoStartDesc.Text = LocalizationService.Get("Settings.AutoStartDesc", _currentLang);
 
         LogsBtn.Content = LocalizationService.Get("Btn.Logs", _currentLang);
+        ReportBtn.Content = LocalizationService.Get("Btn.ReportHtml", _currentLang);
         ResetBtn.Content = LocalizationService.Get("Btn.Reset", _currentLang);
         QuitBtn.Content = LocalizationService.Get("Btn.Quit", _currentLang);
         LangBtn.Content = config.Language.Equals("Auto", StringComparison.OrdinalIgnoreCase)
@@ -333,10 +358,14 @@ public partial class FlyoutWindow : Window
         AdvisorBanner.BorderBrush = new SolidColorBrush(WpfColor.FromArgb(65, accentColor.R, accentColor.G, accentColor.B));
     }
 
-    private void UpdatePowerPlanBar(IReadOnlyList<PowerPlanInfo> plans)
+    private void UpdatePowerPlanBar(IReadOnlyList<PowerPlanInfo> plans, int? maxCpuPercent, ThemePalette palette)
     {
         PowerPlanInfo? active = plans.FirstOrDefault(p => p.IsActive);
         ActivePowerPlanText.Text = active?.Name ?? "Windows";
+
+        SetActiveChip(Cap100Btn, maxCpuPercent == 100, palette);
+        SetActiveChip(Cap99Btn, maxCpuPercent == 99, palette);
+        SetActiveChip(Cap80Btn, maxCpuPercent is <= 85, palette);
 
         if (plans.Count < 2)
         {
@@ -456,8 +485,10 @@ public partial class FlyoutWindow : Window
         SetActiveChip(ThemeAutoBtn, string.Equals(config.ThemeMode, "Auto", StringComparison.OrdinalIgnoreCase), palette);
 
         bool isMinimal = string.Equals(config.TrayIconStyle, "Minimal", StringComparison.OrdinalIgnoreCase);
-        SetActiveChip(TrayBadgeBtn, !isMinimal, palette);
+        bool isArc = string.Equals(config.TrayIconStyle, "Arc", StringComparison.OrdinalIgnoreCase);
+        SetActiveChip(TrayBadgeBtn, !isMinimal && !isArc, palette);
         SetActiveChip(TrayMinimalBtn, isMinimal, palette);
+        SetActiveChip(TrayArcBtn, isArc, palette);
 
         SetActiveChip(Poll500Btn, config.PollIntervalMs <= 600, palette);
         SetActiveChip(Poll1000Btn, config.PollIntervalMs is > 600 and <= 1500, palette);
@@ -687,7 +718,7 @@ public partial class FlyoutWindow : Window
         UpdateBtn.IsEnabled = false;
         UpdateBtn.Content = LocalizationService.Get("Btn.CheckingUpdates", _currentLang);
 
-        UpdateCheckResult result = await UpdateCheckerService.CheckForUpdatesAsync("1.1.0");
+        UpdateCheckResult result = await UpdateCheckerService.CheckForUpdatesAsync("1.2.0");
         UpdateBtn.IsEnabled = true;
 
         if (!string.IsNullOrEmpty(result.ErrorMessage))
@@ -702,6 +733,15 @@ public partial class FlyoutWindow : Window
         else
         {
             UpdateBtn.Content = LocalizationService.Get("Btn.UpToDate", _currentLang);
+        }
+    }
+
+    private void OnWindowPreviewKeyDown(object sender, WpfKeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            Hide();
+            e.Handled = true;
         }
     }
 
@@ -736,13 +776,18 @@ public partial class FlyoutWindow : Window
     private void OnCycleLanguageClicked(object sender, RoutedEventArgs e) => CycleLanguageRequested?.Invoke(this, EventArgs.Empty);
     private void OnTrayBadgeClicked(object sender, RoutedEventArgs e) => TrayStyleChangeRequested?.Invoke(this, "Badge");
     private void OnTrayMinimalClicked(object sender, RoutedEventArgs e) => TrayStyleChangeRequested?.Invoke(this, "Minimal");
+    private void OnTrayArcClicked(object sender, RoutedEventArgs e) => TrayStyleChangeRequested?.Invoke(this, "Arc");
     private void OnDecreaseAlertClicked(object sender, RoutedEventArgs e) => AdjustThresholdRequested?.Invoke(this, -2);
     private void OnIncreaseAlertClicked(object sender, RoutedEventArgs e) => AdjustThresholdRequested?.Invoke(this, 2);
     private void OnPoll500Clicked(object sender, RoutedEventArgs e) => PollIntervalRequested?.Invoke(this, 500);
     private void OnPoll1000Clicked(object sender, RoutedEventArgs e) => PollIntervalRequested?.Invoke(this, 1000);
     private void OnPoll2000Clicked(object sender, RoutedEventArgs e) => PollIntervalRequested?.Invoke(this, 2000);
     private void OnTogglePowerPlanClicked(object sender, RoutedEventArgs e) => TogglePowerPlanRequested?.Invoke(this, EventArgs.Empty);
+    private void OnCap100Clicked(object sender, RoutedEventArgs e) => SetCpuCapRequested?.Invoke(this, 100);
+    private void OnCap99Clicked(object sender, RoutedEventArgs e) => SetCpuCapRequested?.Invoke(this, 99);
+    private void OnCap80Clicked(object sender, RoutedEventArgs e) => SetCpuCapRequested?.Invoke(this, 80);
     private void OnResetStatsClicked(object sender, RoutedEventArgs e) => ResetStatsRequested?.Invoke(this, EventArgs.Empty);
     private void OnOpenLogsClicked(object sender, RoutedEventArgs e) => OpenLogsRequested?.Invoke(this, EventArgs.Empty);
+    private void OnExportReportClicked(object sender, RoutedEventArgs e) => ExportReportRequested?.Invoke(this, EventArgs.Empty);
     private void OnQuitClicked(object sender, RoutedEventArgs e) => QuitRequested?.Invoke(this, EventArgs.Empty);
 }

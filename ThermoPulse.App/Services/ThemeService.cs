@@ -1,5 +1,6 @@
 using System.Windows.Media;
 using ThermoPulse.App.Interop;
+using WpfApplication = System.Windows.Application;
 using WpfColor = System.Windows.Media.Color;
 
 namespace ThermoPulse.App.Services;
@@ -39,17 +40,17 @@ public static class ThemeService
 
     private static readonly ThemePalette LightPalette = new(
         IsDark: false,
-        ShellBg: WpfColor.FromArgb(242, 248, 250, 252),
-        CardBg: WpfColor.FromRgb(241, 245, 249),
-        SubtleBorder: WpfColor.FromArgb(28, 15, 23, 42),
-        TopBorder: WpfColor.FromArgb(40, 15, 23, 42),
-        BottomBorder: WpfColor.FromArgb(18, 15, 23, 42),
-        Divider: WpfColor.FromArgb(24, 15, 23, 42),
+        ShellBg: WpfColor.FromArgb(245, 248, 250, 252),
+        CardBg: WpfColor.FromRgb(238, 242, 247),
+        SubtleBorder: WpfColor.FromArgb(32, 15, 23, 42),
+        TopBorder: WpfColor.FromArgb(44, 15, 23, 42),
+        BottomBorder: WpfColor.FromArgb(20, 15, 23, 42),
+        Divider: WpfColor.FromArgb(26, 15, 23, 42),
         TextPrimary: WpfColor.FromRgb(15, 23, 42),
         TextSecondary: WpfColor.FromRgb(51, 65, 85),
-        TextMuted: WpfColor.FromRgb(100, 116, 139),
+        TextMuted: WpfColor.FromRgb(71, 85, 105),
         TabActiveBg: WpfColor.FromRgb(255, 255, 255),
-        TrackBg: WpfColor.FromRgb(226, 232, 240));
+        TrackBg: WpfColor.FromRgb(203, 213, 225));
 
     public static bool ResolveIsDark(string? themeMode)
     {
@@ -74,5 +75,31 @@ public static class ThemeService
         var b = new SolidColorBrush(color);
         b.Freeze();
         return b;
+    }
+
+    public static void ApplyToApplicationResources(ThemePalette palette)
+    {
+        var res = WpfApplication.Current?.Resources;
+        if (res is null)
+        {
+            return;
+        }
+
+        res["ThemeTextPrimaryBrush"] = Brush(palette.TextPrimary);
+        res["ThemeTextSecondaryBrush"] = Brush(palette.TextSecondary);
+        res["ThemeTextMutedBrush"] = Brush(palette.TextMuted);
+        res["ThemeCardBrush"] = Brush(palette.CardBg);
+        res["ThemeTrackBrush"] = Brush(palette.TrackBg);
+        res["ThemeSubtleBorderBrush"] = Brush(palette.SubtleBorder);
+        res["ThemeTooltipBgBrush"] = Brush(palette.CardBg);
+        res["ThemeGhostBgBrush"] = Brush(palette.IsDark
+            ? WpfColor.FromArgb(20, 255, 255, 255)
+            : WpfColor.FromArgb(16, 15, 23, 42));
+        res["ThemeGhostHoverBrush"] = Brush(palette.IsDark
+            ? WpfColor.FromArgb(36, 255, 255, 255)
+            : WpfColor.FromArgb(28, 15, 23, 42));
+        res["ThemeGhostBorderBrush"] = Brush(palette.IsDark
+            ? WpfColor.FromArgb(32, 255, 255, 255)
+            : WpfColor.FromArgb(34, 15, 23, 42));
     }
 }

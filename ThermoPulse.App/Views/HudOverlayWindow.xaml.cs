@@ -5,6 +5,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ThermoPulse.App.Interop;
+using ThermoPulse.App.Services;
 using ThermoPulse.Core.Models;
 using ThermoPulse.Core.Services;
 using WpfColor = System.Windows.Media.Color;
@@ -35,6 +36,10 @@ public partial class HudOverlayWindow : Window
         DragGrip.Visibility = _locked ? Visibility.Collapsed : Visibility.Visible;
         Cursor = _locked ? System.Windows.Input.Cursors.Arrow : System.Windows.Input.Cursors.SizeAll;
 
+        ThemePalette palette = ThemeService.GetPalette(config.ThemeMode);
+        HudCard.Background = ThemeService.Brush(palette.ShellBg);
+        HudCard.BorderBrush = ThemeService.Brush(palette.TopBorder);
+
         double maxLeft = Math.Max(0, SystemParameters.VirtualScreenWidth - 260);
         double maxTop = Math.Max(0, SystemParameters.VirtualScreenHeight - 60);
         Left = Math.Clamp(config.HudLeft, 0, maxLeft);
@@ -51,18 +56,22 @@ public partial class HudOverlayWindow : Window
         }
     }
 
-    public void UpdateTelemetry(ThermalSnapshot snapshot)
+    public void UpdateTelemetry(ThermalSnapshot snapshot, string themeMode = "Dark")
     {
+        ThemePalette palette = ThemeService.GetPalette(themeMode);
+        HudCard.Background = ThemeService.Brush(palette.ShellBg);
+        HudCard.BorderBrush = ThemeService.Brush(palette.TopBorder);
+
         ThermalVisualTheme theme = ThermalClassifier.GetVisualTheme(snapshot.Zone, snapshot.IsThrottling);
         var accent = WpfColor.FromRgb(theme.R, theme.G, theme.B);
 
-        StatusDot.Fill = new SolidColorBrush(accent);
+        StatusDot.Fill = ThemeService.Brush(accent);
         CpuTempText.Text = snapshot.PackageTempC.HasValue
             ? $"{MathF.Round(snapshot.PackageTempC.Value):0}°"
             : "--°";
         CpuTempText.Foreground = snapshot.Zone is ThermalZone.Hot or ThermalZone.Critical
-            ? new SolidColorBrush(accent)
-            : new SolidColorBrush(WpfColor.FromRgb(248, 250, 252));
+            ? ThemeService.Brush(accent)
+            : ThemeService.Brush(palette.TextPrimary);
 
         string powerPart = snapshot.PackagePowerWatts.HasValue && snapshot.SensorAvailable
             ? $"{snapshot.PackagePowerWatts.Value:0}W"

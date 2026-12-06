@@ -22,7 +22,7 @@
             <TextBlock x:Name="DragGrip"
                        Text="⋮⋮"
                        FontSize="12"
-                       Foreground="#64748B"
+                       Foreground="{DynamicResource ThemeTextMutedBrush}"
                        Margin="0,0,7,0"
                        VerticalAlignment="Center"
                        Visibility="Collapsed"/>
@@ -35,52 +35,52 @@
             <TextBlock Text="CPU "
                        FontSize="11"
                        FontWeight="SemiBold"
-                       Foreground="#7C8BA1"
+                       Foreground="{DynamicResource ThemeTextMutedBrush}"
                        VerticalAlignment="Center"/>
             <TextBlock x:Name="CpuTempText"
                        Text="--°"
                        FontSize="13.5"
                        FontWeight="Bold"
                        Typography.NumeralAlignment="Tabular"
-                       Foreground="#F8FAFC"
+                       Foreground="{DynamicResource ThemeTextPrimaryBrush}"
                        VerticalAlignment="Center"/>
             <TextBlock x:Name="PowerSeparator"
                        Text="  ·  "
                        FontSize="11"
-                       Foreground="#475569"
+                       Foreground="{DynamicResource ThemeTextMutedBrush}"
                        VerticalAlignment="Center"/>
             <TextBlock x:Name="PowerLoadText"
                        Text="--W · --%"
                        FontSize="11.5"
                        Typography.NumeralAlignment="Tabular"
-                       Foreground="#CBD5E1"
+                       Foreground="{DynamicResource ThemeTextSecondaryBrush}"
                        VerticalAlignment="Center"/>
             <StackPanel x:Name="GpuSegment" Orientation="Horizontal" Visibility="Collapsed">
                 <TextBlock Text="  ·  GPU "
                            FontSize="11"
                            FontWeight="SemiBold"
-                           Foreground="#7C8BA1"
+                           Foreground="{DynamicResource ThemeTextMutedBrush}"
                            VerticalAlignment="Center"/>
                 <TextBlock x:Name="GpuTempText"
                            Text="--°"
                            FontSize="12"
                            FontWeight="SemiBold"
                            Typography.NumeralAlignment="Tabular"
-                           Foreground="#38BDF8"
+                           Foreground="#0EA5E9"
                            VerticalAlignment="Center"/>
             </StackPanel>
             <StackPanel x:Name="SsdSegment" Orientation="Horizontal" Visibility="Collapsed">
                 <TextBlock Text="  ·  SSD "
                            FontSize="11"
                            FontWeight="SemiBold"
-                           Foreground="#7C8BA1"
+                           Foreground="{DynamicResource ThemeTextMutedBrush}"
                            VerticalAlignment="Center"/>
                 <TextBlock x:Name="SsdTempText"
                            Text="--°"
                            FontSize="12"
                            FontWeight="SemiBold"
                            Typography.NumeralAlignment="Tabular"
-                           Foreground="#A7F3D0"
+                           Foreground="#10B981"
                            VerticalAlignment="Center"/>
             </StackPanel>
         </StackPanel>

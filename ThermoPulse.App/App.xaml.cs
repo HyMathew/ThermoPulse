@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Drawing;
 using System.Windows;
 using System.Windows.Interop;
@@ -48,9 +48,12 @@ public partial class App : System.Windows.Application
     private Forms.ToolStripMenuItem _quitMenuItem = null!;
 
     private bool _isPolling;
+    private bool _initialTrimDone;
+    private readonly DateTime _sessionStartUtc = DateTime.UtcNow;
     private DateTime _lastAlertUtc = DateTime.MinValue;
     private DateTime _lastPowerPlanRefreshUtc = DateTime.MinValue;
     private bool _autoStartEnabled;
+    private int? _maxCpuPercent;
     private ThermalSnapshot? _latestSnapshot;
     private IReadOnlyList<PowerPlanInfo> _powerPlans = Array.Empty<PowerPlanInfo>();
 
@@ -85,8 +88,10 @@ public partial class App : System.Windows.Application
         _powerPlanService = new PowerPlanService();
         _thermalProvider = new LibreHardwareThermalProvider();
         _powerPlans = _powerPlanService.GetPlans();
+        _maxCpuPercent = _powerPlanService.GetMaxProcessorStatePercent();
         _lastPowerPlanRefreshUtc = DateTime.UtcNow;
         _autoStartEnabled = AutoStartService.IsEnabled();
+        ThemeService.ApplyToApplicationResources(ThemeService.GetPalette(_config.ThemeMode));
 
         InitializeWindows();
         InitializeTrayIcon();
@@ -149,10 +154,11 @@ public partial class App : System.Windows.Application
             }
 
             var plans = powerSvc.GetPlans();
+            int? maxCpu = powerSvc.GetMaxProcessorStatePercent();
             bool autoStart = AutoStartService.IsEnabled();
 
             var flyout = new FlyoutWindow();
-            flyout.ExportShowcasePngs(outputDir, snap, hist.GetSamples(), cfg, plans, autoStart);
+            flyout.ExportShowcasePngs(outputDir, snap, hist.GetSamples(), cfg, plans, autoStart, maxCpu);
             flyout.Close();
 
             var pill = new TaskbarPillWindow();
@@ -162,11 +168,41 @@ public partial class App : System.Windows.Application
             var hud = new HudOverlayWindow();
             hud.ExportShowcasePng(System.IO.Path.Combine(outputDir, "hud-osd.png"), snap);
             hud.Close();
+
+            ExportTrayStylesPng(System.IO.Path.Combine(outputDir, "tray-styles.png"));
         }
         finally
         {
             Environment.Exit(0);
         }
+    }
+
+    private static void ExportTrayStylesPng(string filePath)
+    {
+        const int cell = 64;
+        const int gap = 20;
+        var styles = new (string Style, float Temp, ThermalZone Zone)[]
+        {
+            ("Badge", 54f, ThermalZone.Cool),
+            ("Minimal", 74f, ThermalZone.Warm),
+            ("Arc", 88f, ThermalZone.Critical)
+        };
+
+        int width = styles.Length * cell + (styles.Length - 1) * gap + 24;
+        int height = cell + 24;
+
+        using var sheet = new Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using Graphics g = Graphics.FromImage(sheet);
+        g.Clear(Color.FromArgb(255, 11, 15, 23));
+
+        for (int i = 0; i < styles.Length; i++)
+        {
+            var (style, temp, zone) = styles[i];
+            using Bitmap iconBmp = TrayIconRenderer.RenderBitmap(temp, zone, isDarkTaskbar: true, cell, style);
+            g.DrawImage(iconBmp, 12 + i * (cell + gap), 12, cell, cell);
+        }
+
+        sheet.Save(filePath, System.Drawing.Imaging.ImageFormat.Png);
     }
 
     private void InitializeWindows()
@@ -185,8 +221,10 @@ public partial class App : System.Windows.Application
         _flyout.AdjustThresholdRequested += (_, delta) => AdjustAlertThreshold(delta);
         _flyout.PollIntervalRequested += (_, ms) => SetPollInterval(ms);
         _flyout.TogglePowerPlanRequested += (_, _) => TogglePowerPlan();
+        _flyout.SetCpuCapRequested += (_, pct) => SetMaxCpuPercent(pct);
         _flyout.ResetStatsRequested += (_, _) => ResetSessionStats();
         _flyout.OpenLogsRequested += (_, _) => OpenLogsFolder();
+        _flyout.ExportReportRequested += (_, _) => ExportAndOpenHtmlReport();
         _flyout.ProcessActionCompleted += async (_, _) => await PollOnceAsync();
         _flyout.QuitRequested += (_, _) => ExitApplication();
 
@@ -346,7 +384,14 @@ public partial class App : System.Windows.Application
             if ((DateTime.UtcNow - _lastPowerPlanRefreshUtc).TotalSeconds >= 10)
             {
                 _powerPlans = await Task.Run(() => _powerPlanService.GetPlans());
+                _maxCpuPercent = await Task.Run(() => _powerPlanService.GetMaxProcessorStatePercent());
                 _lastPowerPlanRefreshUtc = DateTime.UtcNow;
+            }
+
+            if (!_initialTrimDone)
+            {
+                _initialTrimDone = true;
+                GC.Collect(1, GCCollectionMode.Optimized);
             }
 
             UpdateTrayIcon(snapshot);
@@ -361,12 +406,12 @@ public partial class App : System.Windows.Application
 
             if (_config.ShowHudOverlay)
             {
-                _hud.UpdateTelemetry(snapshot);
+                _hud.UpdateTelemetry(snapshot, _config.ThemeMode);
             }
 
             if (_flyout.IsVisible)
             {
-                _flyout.UpdateView(snapshot, samples, _config, _powerPlans, _autoStartEnabled);
+                _flyout.UpdateView(snapshot, samples, _config, _powerPlans, _autoStartEnabled, _maxCpuPercent);
             }
         }
         catch (Exception ex)
@@ -454,12 +499,14 @@ public partial class App : System.Windows.Application
         }
 
         _powerPlans = _powerPlanService.GetPlans();
+        _maxCpuPercent = _powerPlanService.GetMaxProcessorStatePercent();
         _lastPowerPlanRefreshUtc = DateTime.UtcNow;
         _autoStartEnabled = AutoStartService.IsEnabled();
+        ThemeService.ApplyToApplicationResources(ThemeService.GetPalette(_config.ThemeMode));
 
         if (_latestSnapshot is not null)
         {
-            _flyout.UpdateView(_latestSnapshot, _history.GetSamples(), _config, _powerPlans, _autoStartEnabled);
+            _flyout.UpdateView(_latestSnapshot, _history.GetSamples(), _config, _powerPlans, _autoStartEnabled, _maxCpuPercent);
         }
 
         _flyout.ShowNearTray();
@@ -504,7 +551,7 @@ public partial class App : System.Windows.Application
         _hud.ApplyConfig(_config);
         if (enabled && _latestSnapshot is not null)
         {
-            _hud.UpdateTelemetry(_latestSnapshot);
+            _hud.UpdateTelemetry(_latestSnapshot, _config.ThemeMode);
         }
         RefreshFlyoutIfVisible();
     }
@@ -522,11 +569,16 @@ public partial class App : System.Windows.Application
     {
         _config.ThemeMode = themeMode;
         _configService.Save(_config);
+        ThemeService.ApplyToApplicationResources(ThemeService.GetPalette(themeMode));
 
         string lang = LocalizationService.ResolveLanguage(_config.Language);
         if (_config.ShowTaskbarPill && _latestSnapshot is not null)
         {
             _pill.UpdateTelemetry(_latestSnapshot, _history.GetSamples(), _config.PillPlacement, lang, _config.ThemeMode);
+        }
+        if (_config.ShowHudOverlay && _latestSnapshot is not null)
+        {
+            _hud.UpdateTelemetry(_latestSnapshot, _config.ThemeMode);
         }
         RefreshFlyoutIfVisible();
     }
@@ -602,9 +654,39 @@ public partial class App : System.Windows.Application
         if (target is not null && _powerPlanService.SetActivePlan(target.Guid))
         {
             _powerPlans = _powerPlanService.GetPlans();
+            _maxCpuPercent = _powerPlanService.GetMaxProcessorStatePercent();
             _lastPowerPlanRefreshUtc = DateTime.UtcNow;
             RefreshFlyoutIfVisible();
         }
+    }
+
+    private void SetMaxCpuPercent(int percent)
+    {
+        if (_powerPlanService.SetMaxProcessorStatePercent(percent))
+        {
+            _maxCpuPercent = _powerPlanService.GetMaxProcessorStatePercent();
+            RefreshFlyoutIfVisible();
+        }
+    }
+
+    private void ExportAndOpenHtmlReport()
+    {
+        if (_latestSnapshot is null)
+        {
+            return;
+        }
+
+        string reportPath = ThermalReportExporter.ExportToFile(
+            _latestSnapshot,
+            _history.GetSamples(),
+            _config,
+            DateTime.UtcNow - _sessionStartUtc);
+
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = reportPath,
+            UseShellExecute = true
+        });
     }
 
     private void AdjustAlertThreshold(int delta)
@@ -625,7 +707,7 @@ public partial class App : System.Windows.Application
     {
         if (_flyout.IsVisible && _latestSnapshot is not null)
         {
-            _flyout.UpdateView(_latestSnapshot, _history.GetSamples(), _config, _powerPlans, _autoStartEnabled);
+            _flyout.UpdateView(_latestSnapshot, _history.GetSamples(), _config, _powerPlans, _autoStartEnabled, _maxCpuPercent);
         }
     }
 

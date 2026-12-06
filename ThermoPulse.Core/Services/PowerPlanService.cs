@@ -11,7 +11,7 @@ namespace ThermoPulse.Core.Services;
 public sealed record PowerPlanInfo(Guid Guid, string Name, bool IsActive);
 
 /// <summary>
-/// Queries and switches Windows power plans via powercfg.exe without language assumptions.
+/// Queries and switches Windows power plans and processor max throttle caps via powercfg.exe.
 /// </summary>
 public sealed partial class PowerPlanService
 {
@@ -22,6 +22,12 @@ public sealed partial class PowerPlanService
 
     [GeneratedRegex(@"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\s*\(([^)]+)\)(\s*\*)?", RegexOptions.Compiled)]
     private static partial Regex PowerPlanLineRegex();
+
+    [GeneratedRegex(@"(?:courant alternatif|AC Power Setting Index)[^:\r\n]*:\s*0x([0-9a-fA-F]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    private static partial Regex AcIndexRegex();
+
+    [GeneratedRegex(@":\s*0x([0-9a-fA-F]{1,8})\s*$", RegexOptions.Compiled | RegexOptions.Multiline)]
+    private static partial Regex TrailingHexValueRegex();
 
     public static IReadOnlyList<PowerPlanInfo> ParsePowerCfgList(string output)
     {
@@ -44,6 +50,30 @@ public sealed partial class PowerPlanService
         return plans;
     }
 
+    public static int? ParseThrottleMaxPercent(string output)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            return null;
+        }
+
+        Match acMatch = AcIndexRegex().Match(output);
+        if (acMatch.Success && int.TryParse(acMatch.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int acVal))
+        {
+            return Math.Clamp(acVal, 0, 100);
+        }
+
+        // Locale-agnostic fallback: the last two 0x values in powercfg /q output are AC then DC index.
+        MatchCollection matches = TrailingHexValueRegex().Matches(output);
+        if (matches.Count >= 2 &&
+            int.TryParse(matches[^2].Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int fallbackAc))
+        {
+            return Math.Clamp(fallbackAc, 0, 100);
+        }
+
+        return null;
+    }
+
     public IReadOnlyList<PowerPlanInfo> GetPlans()
     {
         try
@@ -57,23 +87,47 @@ public sealed partial class PowerPlanService
         }
     }
 
-    public bool SetActivePlan(Guid guid)
+    public bool SetActivePlan(Guid guid) => RunPowerCfgExitCode($"/setactive {guid:D}") == 0;
+
+    public int? GetMaxProcessorStatePercent()
+    {
+        try
+        {
+            string output = RunPowerCfg("/q SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX");
+            return ParseThrottleMaxPercent(output);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public bool SetMaxProcessorStatePercent(int percent)
+    {
+        int clamped = Math.Clamp(percent, 50, 100);
+        bool acOk = RunPowerCfgExitCode($"/setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX {clamped}") == 0;
+        bool dcOk = RunPowerCfgExitCode($"/setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX {clamped}") == 0;
+        bool applyOk = RunPowerCfgExitCode("/setactive SCHEME_CURRENT") == 0;
+        return (acOk || dcOk) && applyOk;
+    }
+
+    private static int RunPowerCfgExitCode(string args)
     {
         try
         {
             using var proc = Process.Start(new ProcessStartInfo
             {
                 FileName = "powercfg.exe",
-                Arguments = $"/setactive {guid:D}",
+                Arguments = args,
                 CreateNoWindow = true,
                 UseShellExecute = false
             });
             proc?.WaitForExit(3000);
-            return proc?.ExitCode == 0;
+            return proc?.ExitCode ?? -1;
         }
         catch
         {
-            return false;
+            return -1;
         }
     }
 

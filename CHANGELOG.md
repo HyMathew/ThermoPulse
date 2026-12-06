@@ -2,19 +2,28 @@
 
 All notable changes to ThermoPulse are documented in this file.
 
+## [1.2.0] - 2026-12-06
+
+### Added
+- Processor max-state toggle (`100% Turbo` / `99% No Turbo` / `80% Eco`) via `powercfg SUB_PROCESSOR PROCTHROTTLEMAX` to tame thermal spikes directly from the flyout.
+- Self-contained HTML thermal diagnostic report export (`ThermalReportExporter`) with inline SVG curve, core table, and process breakdown.
+- Third tray icon style (`Arc`: 240° gauge ring + live digits).
+- `Escape` key shortcut to dismiss the flyout and accessibility labels on icon buttons.
+- CI format verification (`dotnet format`), Cobertura coverage summary, single-file publish smoke check, SLSA build provenance attestation (`actions/attest@v4`), `CODE_OF_CONDUCT.md`, `docs/ARCHITECTURE.md`, and `docs/TROUBLESHOOTING.md`.
+
+### Fixed
+- Full Light / Dark theme contrast parity across `GhostBtn`, `TopProcessesList`, `CoreMatrix`, `TaskbarPillWindow`, and `HudOverlayWindow` via `DynamicResource` brushes.
+- Reduced per-tick brush allocations by freezing shared WPF `SolidColorBrush` instances and performing a post-discovery GC pass.
+
 ## [1.1.0] - 2026-12-06
 
 ### Added
-- GPU and NVMe SSD temperature telemetry (polled every 3 seconds to keep CPU overhead low), filtering out static NVMe warning/critical threshold sensors so real drive composite temps are reported.
-- `ThermalAdvisor` single-line root-cause diagnostics (throttling proximity, high sustained wattage, hot at low power, top process attribution).
-- Process actions in the top-processes context menu: lower priority to `BelowNormal`, restore `Normal`, open executable in Explorer, copy name, or terminate non-protected processes.
-- Click-through fullscreen mini-HUD (`Ctrl+Alt+H`) with lock/unlock drag repositioning (`WS_EX_TRANSPARENT`).
-- Global hotkey `Ctrl+Alt+T` to toggle the dashboard from anywhere.
-- Bilingual UI (`Auto`, `FR`, `EN`) and Windows 11 `Dark` / `Light` / `Auto` theme parity.
-- Two tray icon styles (`Badge` and `Minimal`) and an in-app GitHub Releases update checker.
-- CodeQL, Dependabot, `SECURITY.md`, Winget manifest templates, and portable `.zip` release artifacts.
+- GPU and NVMe SSD temperature telemetry (polled every 3 seconds), filtering out static NVMe warning/critical thresholds.
+- `ThermalAdvisor` root-cause diagnostic line and process priority/termination actions.
+- Click-through fullscreen mini-HUD (`Ctrl+Alt+H`) and global dashboard hotkey (`Ctrl+Alt+T`).
+- Bilingual UI (`Auto`, `FR`, `EN`), Dark/Light theme switcher, and GitHub Releases update checker.
 
 ## [1.0.0] - 2026-12-06
 
 ### Added
-- Initial public release: DPI-aware system tray numeric temperature icon, Windows 11 taskbar pill with 24-point sparkline, 240° radial gauge flyout, 14-core P-Core/E-Core heatmap, interactive 5-minute history chart, Windows power plan switcher, CSV spike logging, and silent Task Scheduler startup scripts.
+- Initial public release with DPI-scaled tray icon, Windows 11 taskbar pill, 240° radial gauge flyout, 14-core P/E matrix, 5-minute interactive chart, power plan switcher, and CSV spike logging.

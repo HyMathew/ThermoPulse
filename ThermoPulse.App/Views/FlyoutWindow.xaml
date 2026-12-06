@@ -13,12 +13,13 @@
         ResizeMode="NoResize"
         SnapsToDevicePixels="True"
         UseLayoutRounding="True"
+        PreviewKeyDown="OnWindowPreviewKeyDown"
         Deactivated="OnWindowDeactivated">
     <Window.Resources>
         <Style x:Key="GhostBtn" TargetType="Button">
-            <Setter Property="Background" Value="#14FFFFFF"/>
-            <Setter Property="Foreground" Value="#CBD5E1"/>
-            <Setter Property="BorderBrush" Value="#20FFFFFF"/>
+            <Setter Property="Background" Value="{DynamicResource ThemeGhostBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextSecondaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeGhostBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="9,5"/>
             <Setter Property="FontSize" Value="11.5"/>
@@ -37,7 +38,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#24FFFFFF"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeGhostHoverBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -133,6 +134,7 @@
                     <Button x:Name="CloseButton"
                             Style="{StaticResource GhostBtn}"
                             Content="✕"
+                            AutomationProperties.Name="Fermer"
                             Padding="8,4"
                             Click="OnCloseClicked"/>
                 </StackPanel>
@@ -371,7 +373,7 @@
                                           Cursor="Hand"
                                           MouseRightButtonUp="OnProcessRightClick">
                                         <Grid.ToolTip>
-                                            <ToolTip Background="#111827" Foreground="#E2E8F0" BorderBrush="#334155">
+                                            <ToolTip Background="{DynamicResource ThemeTooltipBgBrush}" Foreground="{DynamicResource ThemeTextPrimaryBrush}" BorderBrush="{DynamicResource ThemeSubtleBorderBrush}">
                                                 <TextBlock FontSize="11">
                                                     <Run Text="{Binding Name, Mode=OneWay}"/>
                                                     <Run Text=" · PID "/>
@@ -388,7 +390,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding Name}"
                                                    FontSize="12"
-                                                   Foreground="#E2E8F0"
+                                                   Foreground="{DynamicResource ThemeTextPrimaryBrush}"
                                                    TextTrimming="CharacterEllipsis"
                                                    VerticalAlignment="Center"/>
                                         <ProgressBar Grid.Column="1"
@@ -396,15 +398,15 @@
                                                      Minimum="0"
                                                      Maximum="100"
                                                      Value="{Binding CpuPercent, Mode=OneWay}"
-                                                     Background="#1E293B"
-                                                     Foreground="#38BDF8"
+                                                     Background="{DynamicResource ThemeTrackBrush}"
+                                                     Foreground="#0EA5E9"
                                                      BorderThickness="0"
                                                      Margin="10,0"/>
                                         <TextBlock Grid.Column="2"
                                                    Text="{Binding CpuPercent, StringFormat={}{0:0.0}%}"
                                                    FontSize="11.5"
                                                    Typography.NumeralAlignment="Tabular"
-                                                   Foreground="#94A3B8"
+                                                   Foreground="{DynamicResource ThemeTextMutedBrush}"
                                                    HorizontalAlignment="Right"
                                                    VerticalAlignment="Center"/>
                                     </Grid>
@@ -414,28 +416,42 @@
                     </StackPanel>
                 </Grid>
 
-                <!-- Power Mode Quick Action Bar -->
+                <!-- Power Mode & CPU Turbo Cap Bar -->
                 <Border x:Name="PowerCard"
                         Background="#111827"
                         BorderBrush="#1AFFFFFF"
                         BorderThickness="1"
                         CornerRadius="10"
                         Padding="12,8">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock x:Name="PowerTitleText" Text="MODE D'ALIMENTATION WINDOWS" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
-                            <TextBlock x:Name="ActivePowerPlanText" Text="Utilisation normale" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0" Margin="0,1,0,0"/>
-                        </StackPanel>
-                        <Button x:Name="PowerPlanToggleButton"
-                                Grid.Column="1"
-                                Style="{StaticResource GhostBtn}"
-                                Content="Passer en Quiet"
-                                Click="OnTogglePowerPlanClicked"/>
-                    </Grid>
+                    <StackPanel>
+                        <Grid Margin="0,0,0,7">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="PowerTitleText" Text="MODE D'ALIMENTATION &amp; TURBO" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
+                                <TextBlock x:Name="ActivePowerPlanText" Text="Utilisation normale" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0" Margin="0,1,0,0"/>
+                            </StackPanel>
+                            <Button x:Name="PowerPlanToggleButton"
+                                    Grid.Column="1"
+                                    Style="{StaticResource GhostBtn}"
+                                    Content="Passer en Quiet"
+                                    Click="OnTogglePowerPlanClicked"/>
+                        </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="5"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="5"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="Cap100Btn" Grid.Column="0" Style="{StaticResource GhostBtn}" Padding="6,4" FontSize="10.5" Content="Turbo" Click="OnCap100Clicked"/>
+                            <Button x:Name="Cap99Btn" Grid.Column="2" Style="{StaticResource GhostBtn}" Padding="6,4" FontSize="10.5" Content="99% Sans Turbo" Click="OnCap99Clicked"/>
+                            <Button x:Name="Cap80Btn" Grid.Column="4" Style="{StaticResource GhostBtn}" Padding="6,4" FontSize="10.5" Content="80% Éco" Click="OnCap80Clicked"/>
+                        </Grid>
+                    </StackPanel>
                 </Border>
             </StackPanel>
 
@@ -465,11 +481,11 @@
                                     Padding="10,8">
                                 <StackPanel>
                                     <Grid>
-                                        <TextBlock Text="{Binding ShortName}" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8"/>
+                                        <TextBlock Text="{Binding ShortName}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextMutedBrush}"/>
                                         <TextBlock Text="{Binding TempDisplay}" HorizontalAlignment="Right" FontSize="14" FontWeight="Bold" Typography.NumeralAlignment="Tabular" Foreground="{Binding AccentBrush}"/>
                                     </Grid>
                                     <ProgressBar Height="3" Minimum="30" Maximum="100" Value="{Binding TempValue, Mode=OneWay}"
-                                                 Background="#1E293B" Foreground="{Binding AccentBrush}" BorderThickness="0" Margin="0,6,0,0"/>
+                                                 Background="{DynamicResource ThemeTrackBrush}" Foreground="{Binding AccentBrush}" BorderThickness="0" Margin="0,6,0,0"/>
                                 </StackPanel>
                             </Border>
                         </DataTemplate>
@@ -497,11 +513,11 @@
                                         Padding="8,7">
                                     <StackPanel>
                                         <Grid>
-                                            <TextBlock Text="{Binding ShortName}" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8"/>
+                                            <TextBlock Text="{Binding ShortName}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextMutedBrush}"/>
                                             <TextBlock Text="{Binding TempDisplay}" HorizontalAlignment="Right" FontSize="13" FontWeight="Bold" Typography.NumeralAlignment="Tabular" Foreground="{Binding AccentBrush}"/>
                                         </Grid>
                                         <ProgressBar Height="3" Minimum="30" Maximum="100" Value="{Binding TempValue, Mode=OneWay}"
-                                                     Background="#1E293B" Foreground="{Binding AccentBrush}" BorderThickness="0" Margin="0,5,0,0"/>
+                                                     Background="{DynamicResource ThemeTrackBrush}" Foreground="{Binding AccentBrush}" BorderThickness="0" Margin="0,5,0,0"/>
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>
@@ -582,8 +598,9 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="SetTrayStyleLabel" Grid.Column="0" Text="Icône Tray" FontSize="11.5" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <Button x:Name="TrayBadgeBtn" Style="{StaticResource GhostBtn}" Content="Badge" Padding="8,4" Margin="0,0,6,0" Click="OnTrayBadgeClicked"/>
-                                <Button x:Name="TrayMinimalBtn" Style="{StaticResource GhostBtn}" Content="Minimal" Padding="8,4" Click="OnTrayMinimalClicked"/>
+                                <Button x:Name="TrayBadgeBtn" Style="{StaticResource GhostBtn}" Content="Badge" Padding="7,4" Margin="0,0,4,0" Click="OnTrayBadgeClicked"/>
+                                <Button x:Name="TrayMinimalBtn" Style="{StaticResource GhostBtn}" Content="Minimal" Padding="7,4" Margin="0,0,4,0" Click="OnTrayMinimalClicked"/>
+                                <Button x:Name="TrayArcBtn" Style="{StaticResource GhostBtn}" Content="Arc" Padding="7,4" Click="OnTrayArcClicked"/>
                             </StackPanel>
                         </Grid>
                     </StackPanel>
@@ -634,10 +651,8 @@
                 </Border>
 
                 <!-- Footer Actions -->
-                <Grid Margin="0,0,0,8">
+                <Grid Margin="0,0,0,6">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="6"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="6"/>
                         <ColumnDefinition Width="*"/>
@@ -645,14 +660,23 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <Button x:Name="LogsBtn" Grid.Column="0" Style="{StaticResource GhostBtn}" Content="Logs CSV" Padding="6,5" Click="OnOpenLogsClicked"/>
-                    <Button x:Name="ResetBtn" Grid.Column="2" Style="{StaticResource GhostBtn}" Content="RAZ Stats" Padding="6,5" Click="OnResetStatsClicked"/>
-                    <Button x:Name="UpdateBtn" Grid.Column="4" Style="{StaticResource GhostBtn}" Content="Mises à jour" Padding="6,5" Click="OnCheckUpdatesClicked"/>
-                    <Button x:Name="QuitBtn" Grid.Column="6" Style="{StaticResource GhostBtn}" Content="Quitter" Padding="6,5" Foreground="#FCA5A5" Click="OnQuitClicked"/>
+                    <Button x:Name="ReportBtn" Grid.Column="2" Style="{StaticResource GhostBtn}" Content="Rapport HTML" Padding="6,5" Click="OnExportReportClicked"/>
+                    <Button x:Name="ResetBtn" Grid.Column="4" Style="{StaticResource GhostBtn}" Content="RAZ Stats" Padding="6,5" Click="OnResetStatsClicked"/>
                 </Grid>
 
-                <TextBlock Text="ThermoPulse v1.1.0 · PawnIO · Ctrl+Alt+T"
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="6"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="UpdateBtn" Grid.Column="0" Style="{StaticResource GhostBtn}" Content="Mises à jour" Padding="6,5" Click="OnCheckUpdatesClicked"/>
+                    <Button x:Name="QuitBtn" Grid.Column="2" Style="{StaticResource GhostBtn}" Content="Quitter" Padding="6,5" Foreground="#FCA5A5" Click="OnQuitClicked"/>
+                </Grid>
+
+                <TextBlock Text="ThermoPulse v1.2.0 · PawnIO · Ctrl+Alt+T"
                            FontSize="10"
-                           Foreground="#475569"
+                           Foreground="#64748B"
                            HorizontalAlignment="Center"/>
             </StackPanel>
         </StackPanel>

@@ -3,5 +3,15 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
+        <SolidColorBrush x:Key="ThemeTextPrimaryBrush" Color="#F8FAFC"/>
+        <SolidColorBrush x:Key="ThemeTextSecondaryBrush" Color="#CBD5E1"/>
+        <SolidColorBrush x:Key="ThemeTextMutedBrush" Color="#7C8BA1"/>
+        <SolidColorBrush x:Key="ThemeCardBrush" Color="#111827"/>
+        <SolidColorBrush x:Key="ThemeTrackBrush" Color="#1E293B"/>
+        <SolidColorBrush x:Key="ThemeSubtleBorderBrush" Color="#1AFFFFFF"/>
+        <SolidColorBrush x:Key="ThemeTooltipBgBrush" Color="#111827"/>
+        <SolidColorBrush x:Key="ThemeGhostBgBrush" Color="#14FFFFFF"/>
+        <SolidColorBrush x:Key="ThemeGhostHoverBrush" Color="#24FFFFFF"/>
+        <SolidColorBrush x:Key="ThemeGhostBorderBrush" Color="#20FFFFFF"/>
     </Application.Resources>
 </Application>

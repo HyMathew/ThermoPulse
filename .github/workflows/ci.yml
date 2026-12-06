@@ -12,18 +12,44 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
       - name: Restore
         run: dotnet restore ThermoPulse.slnx
 
-      - name: Build (Release)
+      - name: Verify formatting
+        run: dotnet format ThermoPulse.slnx --verify-no-changes --no-restore
+
+      - name: Build (Release, warnings as errors)
         run: dotnet build ThermoPulse.slnx -c Release --no-restore -p:TreatWarningsAsErrors=true
 
-      - name: Test
-        run: dotnet test ThermoPulse.slnx -c Release --no-build --verbosity normal
+      - name: Test with coverage
+        run: dotnet test ThermoPulse.slnx -c Release --no-build --collect:"XPlat Code Coverage" --results-directory ./TestResults --verbosity normal
+
+      - name: Summarize coverage
+        shell: pwsh
+        run: |
+          $covFile = Get-ChildItem ./TestResults -Recurse -Filter "coverage.cobertura.xml" | Select-Object -First 1
+          if ($covFile) {
+            [xml]$xml = Get-Content $covFile.FullName
+            $corePkg = $xml.coverage.packages.package | Where-Object { $_.name -eq "ThermoPulse.Core" }
+            $coreLine = if ($corePkg) { [math]::Round([double]$corePkg.'line-rate' * 100, 1) } else { 0 }
+            $allLine = [math]::Round([double]$xml.coverage.'line-rate' * 100, 1)
+            Add-Content $env:GITHUB_STEP_SUMMARY "### Test Coverage`n- **ThermoPulse.Core**: $coreLine% lines`n- **Solution total**: $allLine% lines"
+          }
+
+      - name: Smoke-test single-file publish
+        run: |
+          dotnet publish ThermoPulse.App/ThermoPulse.App.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -o ./dist-smoke

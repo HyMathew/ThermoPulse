@@ -23,113 +23,83 @@
 
 ---
 
-My laptop (Intel Core i7-12700H) kept hitting 90 °C+ during builds and video encoding, and I wanted live temperatures sitting directly on the Windows 11 taskbar without keeping a heavy hardware suite open. Most older tray tools still rely on `WinRing0` — which Windows Defender now flags (`CVE-2020-14979`) — or bury per-core temperatures and CPU hogs inside nested tree views.
+My laptop (Intel Core i7-12700H) kept spiking into the 90 °C range during builds and video encoding, and I wanted live package temperatures sitting directly on the Windows 11 taskbar without keeping a bulky hardware suite open. Most older tray tools still rely on `WinRing0` — which Windows Defender flags (`CVE-2020-14979`) — or hide per-core temps, NVMe heat, and runaway processes inside nested tree views.
 
-`ThermoPulse` pairs `LibreHardwareMonitorLib` (`0.9.6`) with the signed [`PawnIO`](https://github.com/namazso/PawnIO) kernel driver, stays clean against Defender, and shows *why* your machine is heating up in one click (or `Ctrl + Alt + T`).
+`ThermoPulse` pairs `LibreHardwareMonitorLib` (`0.9.6`) with the signed [`PawnIO`](https://github.com/namazso/PawnIO) kernel driver, gives you a quick switch to disable Intel Turbo Boost (`99%` processor state cap) when things get too loud, and runs cleanly at ~0.15% CPU.
 
 <p align="center">
-  <img src="docs/assets/flyout-overview.png" width="275" alt="Overview tab" />
+  <img src="docs/assets/flyout-overview.png" width="210" alt="Dark mode overview" />
   &nbsp;
-  <img src="docs/assets/flyout-cores.png" width="275" alt="14-core P/E thermal matrix" />
+  <img src="docs/assets/flyout-light.png" width="210" alt="Light mode overview" />
   &nbsp;
-  <img src="docs/assets/flyout-settings.png" width="275" alt="Settings tab" />
+  <img src="docs/assets/flyout-cores.png" width="210" alt="14-core P/E matrix" />
+  &nbsp;
+  <img src="docs/assets/flyout-settings.png" width="210" alt="Settings" />
 </p>
 
-## Features
+## What it includes
 
-- **System tray icon**: DPI-scaled numeric readout (`Badge` or `Minimal` style) with a bottom thermal strip and automatic dark/light taskbar contrast.
-- **Taskbar pill**: fixed-width capsule anchored next to the notification area (`°C`, 24-point sparkline, package watts) that auto-hides in fullscreen (`SHQueryUserNotificationState`).
-- **Fullscreen mini-HUD (`Ctrl + Alt + H`)**: click-through floating overlay (`WS_EX_TRANSPARENT`) showing CPU, watts, load, GPU, and NVMe SSD temps; unlock in Settings to drag it anywhere.
-- **Thermal root-cause advisor**: flags proximity to `TjMax` throttling, sustained high wattage, or high temps at low wattage (dust/airflow cue).
+- **Three tray icon styles**: `Badge`, `Minimal`, and `Arc` (240° gauge ring), rendered at `GetSystemMetrics(SM_CXSMICON)` with automatic dark/light taskbar contrast.
+
+  <img src="docs/assets/tray-styles.png" height="44" alt="Tray icon styles: Badge, Minimal, and Arc" />
+
+- **Taskbar pill**: fixed-width capsule anchored next to the clock (`°C`, 24-point sparkline, package watts) that stays above `Shell_TrayWnd` and hides automatically during fullscreen apps.
+- **Click-through fullscreen mini-HUD (`Ctrl + Alt + H`)**: floating overlay (`WS_EX_TRANSPARENT`) showing CPU, watts, load, GPU, and NVMe SSD temps; unlock in Settings to drag it anywhere.
+- **CPU Turbo cap & power plans**: toggle Windows power plans (*Balanced* ↔ *Quiet*) or cap `PROCTHROTTLEMAX` (`Turbo 100%` / `99% No Turbo` / `80% Eco`) straight from the flyout.
+- **Thermal root-cause advisor**: detects proximity to `TjMax` throttling, high sustained wattage, or hot-at-low-power states (airflow cue).
 - **Hybrid core matrix**: separates **P-Cores** and **E-Cores** and outlines the hottest core in real time.
-- **Process controls**: live top CPU processes with RAM tooltip; right-click to lower priority (`BelowNormal`), open the executable folder in Explorer, or end a runaway task.
-- **1-click power plan switch**: detects Windows power plans via `powercfg` (e.g. *Balanced* ↔ *Quiet*) so you can cut heat immediately.
-- **Bilingual & themed**: switches live between **English / French / Auto** and **Dark / Light / Auto**.
-- **CSV spike logs & updates**: logs spikes above `80 °C` to `%LocalAppData%\ThermoPulse\logs\` and checks GitHub Releases on demand.
-
-## Architecture
-
-```mermaid
-flowchart LR
-    HW["Intel / AMD CPU · GPU · NVMe"] --> PawnIO["PawnIO Driver (Signed)"]
-    PawnIO --> LHM["LibreHardwareMonitorLib 0.9.6"]
-    LHM --> Core["ThermoPulse.Core"]
-    Core --> Advisor["ThermalAdvisor & ProcessControl"]
-    Core --> Tray["Tray Badge / Minimal"]
-    Core --> Pill["Taskbar Pill (SetWinEventHook)"]
-    Core --> HUD["Click-Through HUD (WS_EX_TRANSPARENT)"]
-    Core --> Flyout["WPF Acrylic Flyout (Ctrl+Alt+T)"]
-```
+- **Process actions**: right-click top CPU consumers to lower priority to `BelowNormal`, restore `Normal`, jump to the executable in Explorer, or end a runaway process.
+- **Logs & HTML report**: logs spikes above `80 °C` to `%LocalAppData%\ThermoPulse\logs\` and exports standalone HTML reports with an inline SVG chart.
+- **Bilingual & themed**: live switching between **Auto / FR / EN** and **Dark / Light / Auto**.
 
 ## Install
 
-1. **Install the PawnIO driver** (needed on Windows 11 to read CPU MSRs and NVMe SMART temperatures):
+1. **Install the PawnIO driver** (needed on Windows 11 for CPU MSRs and NVMe SMART temperatures):
 
    ```powershell
    winget install namazso.PawnIO
    ```
 
-2. **Download a build** from [Releases](https://github.com/HyMathew/ThermoPulse/releases):
-   - `ThermoPulse-v*-win-x64.exe` — standalone single-file executable (no `.NET` install required).
-   - `ThermoPulse-v*-win-x64-portable.zip` — lightweight archive if you already have the `.NET 10 Desktop Runtime`.
+2. **Download a release** from [Releases](https://github.com/HyMathew/ThermoPulse/releases):
+   - `ThermoPulse-v1.2.0-win-x64.exe` — standalone single-file executable (no `.NET` install needed).
+   - `ThermoPulse-v1.2.0-win-x64-portable.zip` — lightweight archive if you already have the `.NET 10 Desktop Runtime`.
 
-3. **Run as Administrator**, or enable **Launch at startup (Admin)** inside **Settings** (or run [`scripts/install-autostart.ps1`](scripts/install-autostart.ps1)) to register a `HighestAvailable` Scheduled Task with zero UAC popups on boot.
+3. **Run as Administrator**, or enable **Launch at startup (Admin)** inside **Settings** (or run [`scripts/install-autostart.ps1`](scripts/install-autostart.ps1)) to register a `HighestAvailable` Scheduled Task with no UAC prompts on future logins.
 
-### Verify release checksum (optional)
+### Verify checksum & build provenance
+
+Release artifacts carry both a `.sha256` file and a GitHub SLSA build provenance attestation (`actions/attest`):
 
 ```powershell
-Get-FileHash .\ThermoPulse-v1.1.0-win-x64.exe -Algorithm SHA256
-Get-Content .\ThermoPulse-v1.1.0-win-x64.exe.sha256
+Get-FileHash .\ThermoPulse-v1.2.0-win-x64.exe -Algorithm SHA256
+Get-Content .\ThermoPulse-v1.2.0-win-x64.exe.sha256
+
+# Optional: verify SLSA provenance via GitHub CLI
+gh attestation verify .\ThermoPulse-v1.2.0-win-x64.exe --owner HyMathew
 ```
 
-> **SmartScreen note**: Release binaries are not signed with a commercial EV certificate, so Windows SmartScreen prompts once on first launch (*More info → Run anyway*).
-
-## Keyboard shortcuts & CLI flags
+## Shortcuts & CLI flags
 
 | Input | Action |
 | :--- | :--- |
-| `Ctrl + Alt + T` | Toggle flyout dashboard |
-| `Ctrl + Alt + H` | Toggle fullscreen mini-HUD |
-| `--probe <out.json>` | Dump one telemetry snapshot as JSON and exit |
+| `Ctrl + Alt + T` | Toggle flyout (`Esc` closes) |
+| `Ctrl + Alt + H` | Toggle fullscreen click-through mini-HUD |
+| `--probe <out.json>` | Write one telemetry snapshot as JSON and exit |
 | `--export-preview <dir>` | Render PNG previews from live sensors (`RenderTargetBitmap`) |
 
-## Windows 11 taskbar notes
-
-Windows 11 removed legacy `IDeskBand` toolbars, and ordinary `Topmost="True"` WPF windows drop behind `Shell_TrayWnd` when you click the taskbar or press `Win + D`. A few Win32 calls keep the pill reliable:
-
-- `EnsureHandle()` runs in the constructor so `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` and `DWMWA_EXCLUDED_FROM_PEEK` (`12`) apply before any frame renders, avoiding `(0, 0)` flashes on toggle.
-- `GetWindow(hwnd, GW_OWNER)` also promotes WPF's hidden owner window to `HWND_TOPMOST`.
-- `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` re-asserts `HWND_TOPMOST` when Explorer takes focus, while `TaskbarCreated` and `DisplaySettingsChanged` recompute pixel coordinates atomically via `SetWindowPos`.
-
-## Build from source
+## Build & test
 
 Requires Windows 10/11 (`x64`) and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ```powershell
-dotnet test ThermoPulse.slnx -c Release
+dotnet format ThermoPulse.slnx --verify-no-changes
 dotnet build ThermoPulse.slnx -c Release -p:TreatWarningsAsErrors=true
-
-dotnet publish ThermoPulse.App/ThermoPulse.App.csproj `
-  -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true `
-  -p:IncludeNativeLibrariesForSelfExtract=true `
-  -p:EnableCompressionInSingleFile=true `
-  -o ./publish
+dotnet test ThermoPulse.slnx -c Release --collect:"XPlat Code Coverage"
 ```
 
-## Known limitations
+Further technical notes are split into [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).
 
-| Mode | CPU Load & Top Processes | CPU Package / Core Temps & Watts | NVMe SMART Temp |
-| :--- | :---: | :---: | :---: |
-| Standard user | Yes | No (requires elevation) | No |
-| Elevated + PawnIO | Yes | Yes | Yes |
+## License & governance
 
-- Windows x64 only.
-- Integrated GPUs (like Intel Iris Xe) share the CPU die and do not report a separate GPU temperature sensor; discrete NVIDIA/AMD GPUs display automatically when present.
-- NVMe warning/critical threshold descriptors are filtered out so only actual composite/sensor drive temperatures appear.
-
-## Contributing & Security
-
-- Bug reports and PRs are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
-- For security reports, see [SECURITY.md](SECURITY.md).
-- Licensed under [MIT](LICENSE).
+- [MIT License](LICENSE)
+- [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Security Policy](SECURITY.md)
