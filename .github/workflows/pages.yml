@@ -30,7 +30,7 @@ jobs:
         run: dotnet test ThermoPulse.slnx -c Release --collect:"XPlat Code Coverage" --results-directory ./TestResults --verbosity minimal
 
       - name: Generate coverage site
-        uses: danielpalme/ReportGenerator-GitHub-Action@5.6.1
+        uses: danielpalme/ReportGenerator-GitHub-Action@5.6.5
         with:
           reports: './TestResults/**/coverage.cobertura.xml'
           targetdir: './docs/site/coverage'
@@ -44,7 +44,7 @@ jobs:
           Copy-Item -Path ./docs/assets/*.png -Destination ./docs/site/assets -Force
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: './docs/site'
 
@@ -57,4 +57,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

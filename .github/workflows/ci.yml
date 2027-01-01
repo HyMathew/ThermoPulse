@@ -38,7 +38,7 @@ jobs:
         run: dotnet test ThermoPulse.slnx -c Release --no-build --collect:"XPlat Code Coverage" --results-directory ./TestResults --verbosity normal
 
       - name: Generate HTML coverage report
-        uses: danielpalme/ReportGenerator-GitHub-Action@5.6.1
+        uses: danielpalme/ReportGenerator-GitHub-Action@5.6.5
         with:
           reports: './TestResults/**/coverage.cobertura.xml'
           targetdir: './CoverageReport'
@@ -46,7 +46,7 @@ jobs:
           title: 'ThermoPulse Test Coverage'
 
       - name: Upload coverage artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-report
           path: ./CoverageReport
@@ -78,7 +78,7 @@ jobs:
           output-file: ./thermopulse-sbom.cdx.json
 
       - name: Upload SBOM artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sbom-cyclonedx
           path: ./thermopulse-sbom.cdx.json
